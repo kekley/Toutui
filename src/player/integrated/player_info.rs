@@ -1,5 +1,5 @@
-use log::info;
 use crate::db::crud::*;
+use log::info;
 
 pub fn player_info(username: &str) -> Vec<String> {
     let mut player_info = Vec::new();
@@ -13,7 +13,7 @@ pub fn player_info(username: &str) -> Vec<String> {
                 let new_chapter = format!("Chapter {}", num + 1);
                 player_info.push(new_chapter);
             } else {
-                player_info.push(session.chapter.clone()); 
+                player_info.push(session.chapter.clone());
             }
 
             player_info.push(session.is_playback.to_string());
@@ -23,20 +23,20 @@ pub fn player_info(username: &str) -> Vec<String> {
             let speed_rate: f32 = speed_rate_str.parse().unwrap_or(1.0);
             let original_duration = session.duration.parse::<u32>().unwrap_or(0);
             let adjusted_duration = (original_duration as f32 / speed_rate) as u32;
-            player_info.push(format_time(adjusted_duration)); 
+            player_info.push(format_time(adjusted_duration));
 
             let remaining_time = adjusted_duration.saturating_sub(session.current_time);
             player_info.push(format_time(session.elapsed_time));
-            player_info.push(format_time(remaining_time)); 
+            player_info.push(format_time(remaining_time));
 
             let percent_progress = (session.current_time as f32 / adjusted_duration as f32) * 100.0;
             player_info.push(format!("{}", percent_progress.round() as u32));
         }
         Ok(None) => {
-            player_info.push(format!("N/A"));
+            player_info.push("N/A".to_string());
         }
         Err(e) => {
-            player_info.push(format!("Error"));
+            player_info.push("Error".to_string());
             info!("[player_info] Error retrieving data: {}", e);
         }
     }

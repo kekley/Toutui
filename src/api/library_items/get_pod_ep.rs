@@ -1,10 +1,9 @@
-use reqwest::Client;
-use serde_json::Value;
+use color_eyre::eyre::{Report, Result};
 use reqwest::header::AUTHORIZATION;
-use color_eyre::eyre::{Result, Report};
+use reqwest::Client;
 use serde::Deserialize;
 use serde::Serialize;
-
+use serde_json::Value;
 
 /// Get a Library Item, used for collect podact info (allow in particular to retrieve all podcast episode id)
 /// This endpoint retrieves a library item, allow in particular to retrieve all podcast episode id.
@@ -115,12 +114,9 @@ pub struct LibraryFile {
     pub file_path: Option<String>,
 }
 
-
-
 pub async fn get_pod_ep(token: &str, server_address: String, id: &str) -> Result<Root> {
     let client = Client::new();
     let url = format!("{}/api/items/{}", server_address, id);
-
 
     // Send GET request
     let response = client
@@ -131,9 +127,8 @@ pub async fn get_pod_ep(token: &str, server_address: String, id: &str) -> Result
 
     // Check response status
     if !response.status().is_success() {
-        return Err(Report::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    "Failed to fetch data from the API",
+        return Err(Report::new(std::io::Error::other(
+            "Failed to fetch data from the API",
         )));
     }
 
@@ -142,5 +137,3 @@ pub async fn get_pod_ep(token: &str, server_address: String, id: &str) -> Result
 
     Ok(item)
 }
-
-

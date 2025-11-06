@@ -1,23 +1,22 @@
+use crate::api::server::auth_process::*;
+use crate::db::crud::*;
 use crate::login_app::AppLogin;
+use crate::utils::exit_app::*;
+use crate::utils::pop_up_message::*;
+use crossterm::event::{self, KeyCode, KeyEvent};
+use log::{error, info};
 use ratatui::backend::CrosstermBackend;
-use ratatui::widgets::{Block, Borders};
 use ratatui::text::Line;
+use ratatui::widgets::{Block, Borders};
 use ratatui::Terminal;
-use std::io;
-use tui_textarea::TextArea;
 use ratatui::{
     layout::Rect,
     style::{Color, Style},
 };
-use crate::api::server::auth_process::*;
-use crossterm::event::{self, KeyEvent, KeyCode};  
-use log::{info, error};
-use crate::utils::exit_app::*;
-use crate::utils::pop_up_message::*;
-use crate::db::crud::*;
+use std::io;
+use tui_textarea::TextArea;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-
 
 impl AppLogin {
     pub fn auth(&mut self) -> io::Result<()> {
@@ -35,11 +34,16 @@ impl AppLogin {
         let mut textarea1 = TextArea::default();
         textarea1.set_block(
             Block::default()
-            .borders(Borders::ALL)
-            .title("Server address")
-            .title_bottom(Line::from(format!("🦜Toutui v{} - Esc to quit.", VERSION)).right_aligned())
-            .border_style(Style::default()
-                .fg(Color::Rgb(fg_color[0], fg_color[1], fg_color[2])))
+                .borders(Borders::ALL)
+                .title("Server address")
+                .title_bottom(
+                    Line::from(format!("🦜Toutui v{} - Esc to quit.", VERSION)).right_aligned(),
+                )
+                .border_style(Style::default().fg(Color::Rgb(
+                    fg_color[0],
+                    fg_color[1],
+                    fg_color[2],
+                ))),
         );
 
         textarea1.set_placeholder_text("http:// or https:// required");
@@ -47,25 +51,35 @@ impl AppLogin {
         let mut textarea2 = TextArea::default();
         textarea2.set_block(
             Block::default()
-            .borders(Borders::ALL)
-            .title("Username")
-            .title_bottom(Line::from(format!("🦜Toutui v{} - Esc to quit.", VERSION)).right_aligned())
-            .border_style(Style::default()
-                .fg(Color::Rgb(fg_color[0], fg_color[1], fg_color[2])))
+                .borders(Borders::ALL)
+                .title("Username")
+                .title_bottom(
+                    Line::from(format!("🦜Toutui v{} - Esc to quit.", VERSION)).right_aligned(),
+                )
+                .border_style(Style::default().fg(Color::Rgb(
+                    fg_color[0],
+                    fg_color[1],
+                    fg_color[2],
+                ))),
         );
 
         let mut textarea3 = TextArea::default();
         textarea3.set_block(
             Block::default()
-            .borders(Borders::ALL)
-            .title("Password")
-            .title_bottom(Line::from(format!("🦜Toutui v{} - Esc to quit.", VERSION)).right_aligned())
-            .border_style(Style::default()
-                .fg(Color::Rgb(fg_color[0], fg_color[1], fg_color[2])))
+                .borders(Borders::ALL)
+                .title("Password")
+                .title_bottom(
+                    Line::from(format!("🦜Toutui v{} - Esc to quit.", VERSION)).right_aligned(),
+                )
+                .border_style(Style::default().fg(Color::Rgb(
+                    fg_color[0],
+                    fg_color[1],
+                    fg_color[2],
+                ))),
         );
         textarea3.set_mask_char('\u{2022}');
 
-        // display 
+        // display
         let size = term.size()?;
         let input_area = Rect {
             x: (size.width - size.width / 2) / 2,
@@ -75,20 +89,18 @@ impl AppLogin {
         };
 
         // init variables
-        let mut textareas = vec![textarea1, textarea2, textarea3];
+        let mut textareas = [textarea1, textarea2, textarea3];
         let mut current_index = 0;
-        let mut collected_data : Vec<String> = Vec::new();
+        let mut collected_data: Vec<String> = Vec::new();
         let log_bg_color = self.config.colors.log_background_color.clone();
 
         loop {
             term.draw(|f| {
-                let background = Block::default()
-                    .style(Style::default()
-                        .bg(Color::Rgb(
-                                log_bg_color[0],
-                                log_bg_color[1],
-                                log_bg_color[2],
-                        )));
+                let background = Block::default().style(Style::default().bg(Color::Rgb(
+                    log_bg_color[0],
+                    log_bg_color[1],
+                    log_bg_color[2],
+                )));
                 f.render_widget(&textareas[current_index], input_area);
                 f.render_widget(background, f.area());
             })?;
@@ -97,35 +109,39 @@ impl AppLogin {
             let mut stdout = std::io::stdout();
             let error_message_login = match get_others() {
                 Ok(Some(value)) => value.login_err,
-                Ok(None) => {
-                    "".to_string()
-                }
+                Ok(None) => "".to_string(),
                 Err(e) => {
                     info!("ERROR: Failed to get login error: {}", e);
                     "".to_string()
-                }};
+                }
+            };
             let _ = pop_message(&mut stdout, 6, error_message_login.as_str());
 
             match crossterm::event::read()? {
-                event::Event::Key(KeyEvent { code: KeyCode::Enter, .. }) => {
+                event::Event::Key(KeyEvent {
+                    code: KeyCode::Enter,
+                    ..
+                }) => {
                     if current_index < textareas.len() - 1 {
                         // will just take textarea 1 and 2, 3 will take after break loop
 
                         collected_data.push(textareas[current_index].lines().join("\n"));
                         current_index += 1;
                     } else {
-                        break; 
+                        break;
                     }
                 }
 
-                event::Event::Key(KeyEvent { code: KeyCode::Esc, .. }) => {
+                event::Event::Key(KeyEvent {
+                    code: KeyCode::Esc, ..
+                }) => {
                     let _ = update_login_err("");
                     clean_exit();
                 }
 
                 event::Event::Key(input) => {
                     if let Some(active_textarea) = textareas.get_mut(current_index) {
-                        active_textarea.input(input); 
+                        active_textarea.input(input);
                     }
                 }
                 _ => {}
@@ -138,10 +154,8 @@ impl AppLogin {
         // make disappear search_area (the input bar) after the break loop
         term.draw(|f| {
             let empty_block = Block::default();
-            f.render_widget(empty_block, input_area); 
-
+            f.render_widget(empty_block, input_area);
         })?;
-
 
         // Fetch data from api and insert them in database
 
@@ -154,7 +168,9 @@ impl AppLogin {
                     collected_data_clone[1].as_str(), // username
                     collected_data_clone[2].as_str(), // password
                     collected_data_clone[0].as_str(), // server_address
-                ).await {
+                )
+                .await
+                {
                     Ok(_response) => {
                         info!("[auth_process] Login successful");
                         println!("Login successful");
@@ -163,10 +179,11 @@ impl AppLogin {
                     Err(e) => {
                         error!("[auth_process] Login failed: {}", e);
                         eprintln!("ERROR: {}", e);
-                        let err = format!("ERROR: {}", e.to_string());
+                        let err = format!("ERROR: {e}");
                         let _ = update_login_err(err.as_str());
                     }
-                }});
+                }
+            });
 
             // to quit the current thread and back to login or home (if connection is successful)
             // should_exit allow to quit the terminal in login_app.rs
@@ -175,8 +192,7 @@ impl AppLogin {
 
             Ok(())
         } else {
-            Err(io::Error::new(io::ErrorKind::Other, "Invalid textarea"))
+            Err(io::Error::other("Invalid textarea"))
         }
     }
 }
-

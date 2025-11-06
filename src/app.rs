@@ -1,35 +1,35 @@
-use crate::api::utils::collect_personalized_view::*;
-use crate::api::utils::collect_personalized_view_pod::*;
-use crate::api::utils::collect_get_all_books::*;
-use crate::api::utils::collect_get_pod_ep::*;
-use crate::api::utils::collect_get_all_libraries::*;
-use crate::api::utils::collect_get_media_progress::*;
-use crate::api::me::get_media_progress::*;
-use crate::api::libraries::get_library_perso_view::*;
-use crate::api::libraries::get_library_perso_view_pod::*;
 use crate::api::libraries::get_all_books::*;
 use crate::api::libraries::get_all_libraries::*;
+use crate::api::libraries::get_library_perso_view::*;
+use crate::api::libraries::get_library_perso_view_pod::*;
 use crate::api::library_items::get_pod_ep::*;
-use crate::logic::handle_input::handle_l_book::*;
-use crate::logic::handle_input::handle_l_pod::*;
-use crate::logic::handle_input::handle_l_pod_home::*;
+use crate::api::me::get_media_progress::*;
+use crate::api::utils::collect_get_all_books::*;
+use crate::api::utils::collect_get_all_libraries::*;
+use crate::api::utils::collect_get_media_progress::*;
+use crate::api::utils::collect_get_pod_ep::*;
+use crate::api::utils::collect_personalized_view::*;
+use crate::api::utils::collect_personalized_view_pod::*;
 use crate::config::*;
 use crate::db::crud::*;
 use crate::db::database_struct::Database;
+use crate::logic::handle_input::handle_l_book::*;
+use crate::logic::handle_input::handle_l_pod::*;
+use crate::logic::handle_input::handle_l_pod_home::*;
+use crate::logic::sync_session::sync_session_from_database::*;
+use crate::logic::sync_session::wait_prev_session_finished::*;
+use crate::player::integrated::handle_key_player::*;
+use crate::player::vlc::quit_vlc::*;
+use crate::utils::changelog::*;
+use crate::utils::check_update::*;
+use crate::utils::encrypt_token::*;
+use crate::utils::pop_up_message::*;
 use color_eyre::Result;
 use ratatui::{
     crossterm::event::{KeyCode, KeyEvent, KeyEventKind},
     widgets::ListState,
 };
-use crate::utils::pop_up_message::*;
-use crate::utils::changelog::*;
-use crate::utils::encrypt_token::*;
 use std::io::stdout;
-use crate::player::vlc::quit_vlc::*;
-use crate::logic::sync_session::sync_session_from_database::*;
-use crate::logic::sync_session::wait_prev_session_finished::*;
-use crate::player::integrated::handle_key_player::*;
-use crate::utils::check_update::*;
 
 pub enum AppView {
     Home,
@@ -40,7 +40,7 @@ pub enum AppView {
     SettingsAccount,
     SettingsLibrary,
     SettingsAbout,
-    SettingsUpdateUninstall
+    SettingsUpdateUninstall,
 }
 
 pub struct App {
@@ -141,8 +141,8 @@ pub struct App {
     pub duration_library_search_book: Vec<f64>,
     pub book_progress_cnt_list: Vec<Vec<String>>,
     pub book_progress_cnt_list_cur_time: Vec<Vec<f64>>,
-//    pub book_progress_library: Vec<Vec<String>>,
-//    pub book_progress_library_cur_time: Vec<Vec<f64>>,
+    //    pub book_progress_library: Vec<Vec<String>>,
+    //    pub book_progress_library_cur_time: Vec<Vec<f64>>,
     pub book_progress_search_book: Vec<Vec<String>>,
     pub book_progress_search_book_cur_time: Vec<Vec<f64>>,
     pub is_cvlc: String,
@@ -156,7 +156,6 @@ pub struct App {
 /// Init app
 impl App {
     pub async fn new() -> Result<Self> {
-
         // init config
         let config = load_config()?;
 
@@ -165,7 +164,6 @@ impl App {
 
         // init changelog
         let changelog = changelog();
-
 
         // retrieve crypted token from database
         let mut token: String = String::new();
@@ -182,7 +180,6 @@ impl App {
             }
         }
 
-
         // init server_address
         let mut _server_address: String = String::new();
         if let Some(var_server_address) = database.default_usr.get(1) {
@@ -197,7 +194,7 @@ impl App {
 
         // init current username
         let mut username: String = String::new();
-        if let Some(var_username) = database.default_usr.get(0) {
+        if let Some(var_username) = database.default_usr.first() {
             username = var_username.clone();
         }
 
@@ -218,733 +215,802 @@ impl App {
         // init for `Libraries` (get all Libraries (shelf), can be a podcast or book type)
         let all_libraries = get_all_libraries(&token, server_address.clone()).await?;
         let libraries_names = collect_library_names(&all_libraries).await; // all the libraries names of the user ex : {name1, name2}
-    let media_types = collect_media_types(&all_libraries).await; // all media type of libraries ex : {book, podcast}
-    let libraries_ids = collect_library_ids(&all_libraries).await; // all all libraries ids
-    let mut library_name = String::new(); // library name of the selected library
-    let mut media_type = String::new(); // media type of the selected library
+        let media_types = collect_media_types(&all_libraries).await; // all media type of libraries ex : {book, podcast}
+        let libraries_ids = collect_library_ids(&all_libraries).await; // all all libraries ids
+        let mut library_name = String::new(); // library name of the selected library
+        let mut media_type = String::new(); // media type of the selected library
 
-    let target = id_selected_lib.clone();
+        let target = id_selected_lib.clone();
 
-    // retrieve name and mediatype of the current librarie
-    if let Some(index) = libraries_ids.iter().position(|x| x == &target) {
-        library_name = libraries_names[index].clone();
-        media_type = media_types[index].clone();
-    }         
-    let lib_name_type = format!("📖 {} ({})", library_name, media_type);
-
-    // init is_podcast
-    let is_podcast = if media_type == "podcast" {
-        true
-    } else {
-        false
-    };
-
-    // init for `Home` (continue listening)
-    let mut _titles_cnt_list: Vec<String> = Vec::new();
-    let mut auth_names_cnt_list: Vec<String> = Vec::new();
-    let mut pub_year_cnt_list: Vec<String> = Vec::new();
-    let mut duration_cnt_list: Vec<f64> = Vec::new();
-    let mut desc_cnt_list: Vec<String> = Vec::new();
-    let mut _ids_cnt_list: Vec<String> = Vec::new();
-    let mut ids_ep_cnt_list: Vec<String> = Vec::new();
-    let mut subtitles_pod_cnt_list: Vec<String> = Vec::new();
-    let mut nums_ep_pod_cnt_list: Vec<String> = Vec::new();
-    let mut seasons_pod_cnt_list: Vec<String> = Vec::new();
-    let mut authors_pod_cnt_list: Vec<String> = Vec::new();
-    let mut descs_pod_cnt_list: Vec<String> = Vec::new();
-    let mut titles_pod_cnt_list: Vec<String> = Vec::new();
-    let mut durations_pod_cnt_list: Vec<String> = Vec::new();
-    let mut book_progress_cnt_list: Vec<Vec<String>> = Vec::new();
-    let mut book_progress_cnt_list_cur_time: Vec<Vec<f64>> = Vec::new();
-
-    if is_podcast {
-        // init for  `Home` (continue listening) for podcasts
-        let continue_listening_pod = get_continue_listening_pod(&token, server_address.clone(), &id_selected_lib.clone()).await?;
-        _ids_cnt_list = collect_ids_pod_cnt_list(&continue_listening_pod).await; // id of a podcast
-        _titles_cnt_list = collect_titles_cnt_list_pod(&continue_listening_pod).await; // title of podcast ep
-        ids_ep_cnt_list = collect_ids_ep_pod_cnt_list(&continue_listening_pod).await; // id of a podcast episode
-        subtitles_pod_cnt_list = collect_subtitles_pod_cnt_list(&continue_listening_pod).await;
-        nums_ep_pod_cnt_list = collect_nums_ep_pod_cnt_list(&continue_listening_pod).await;
-        seasons_pod_cnt_list = collect_seasons_pod_cnt_list(&continue_listening_pod).await;
-        authors_pod_cnt_list = collect_authors_pod_cnt_list(&continue_listening_pod).await;
-        descs_pod_cnt_list = collect_descs_pod_cnt_list(&continue_listening_pod).await;
-        titles_pod_cnt_list = collect_titles_pod_cnt_list(&continue_listening_pod).await; // title of a podcast
-        durations_pod_cnt_list = collect_durations_pod_cnt_list(&continue_listening_pod).await;
-    }
-    else {
-        // init for  `Home` (continue listening) for books
-        let continue_listening = get_continue_listening(&token, server_address.clone(), &id_selected_lib.clone()).await?;
-        _titles_cnt_list = collect_titles_cnt_list(&continue_listening).await;
-        auth_names_cnt_list = collect_auth_names_cnt_list(&continue_listening).await;
-        pub_year_cnt_list = collect_pub_year_cnt_list(&continue_listening).await;
-        duration_cnt_list = collect_duration_cnt_list(&continue_listening).await;
-        desc_cnt_list = collect_desc_cnt_list(&continue_listening).await;
-        _ids_cnt_list = collect_ids_cnt_list(&continue_listening).await;
-        for id in _ids_cnt_list.clone() {
-            if let Ok(val) = get_book_progress(&token, &id, server_address.clone()).await {
-                let mut values: Vec<String> = Vec::new();
-                let mut values_f64: Vec<f64> = Vec::new();
-                values.push(collect_progress_percentage_book(&val).await);
-                values.push(collect_is_finished_book(&val).await);
-                values_f64.push(collect_current_time_prg(&val).await);
-                book_progress_cnt_list.push(values);
-                book_progress_cnt_list_cur_time.push(values_f64);
-            } else {
-                // if the book is not starded, `get book progress` is not fetched
-                // so the empty values are handled here : 
-                // avoid an out of bound panick
-                let mut values: Vec<String> = Vec::new();
-                let mut values_f64: Vec<f64> = Vec::new();
-                values.push(format!(" N/A"));
-                values.push(format!(" N/A"));
-                values_f64.push(0.0);
-                book_progress_cnt_list.push(values);
-                book_progress_cnt_list_cur_time.push(values_f64);
-            }}}
-
-    //init for `Library ` (all books  or podcasts of a Library (shelf))
-    let all_books = get_all_books(&token, &id_selected_lib, server_address.clone()).await?;
-    let titles_library = collect_titles_library(&all_books).await;
-    let ids_library = collect_ids_library(&all_books).await;
-    let auth_names_library = collect_auth_names_library(&all_books).await; // for a book
-    let auth_names_library_pod = collect_auth_names_library_pod(&all_books).await; // for a podcast
-    let published_year_library = collect_published_year_library(&all_books).await;
-    let desc_library = collect_desc_library(&all_books).await;
-    let duration_library = collect_duration_library(&all_books).await;
-//    let mut book_progress_library: Vec<Vec<String>> = Vec::new();
-//    let mut book_progress_library_cur_time: Vec<Vec<f64>> = Vec::new();
-//    if !is_podcast{
-//        for id in _ids_cnt_list.clone() {
-//            if let Ok(val) = get_book_progress(&token, &id, server_address.clone()).await {
-//                let mut values: Vec<String> = Vec::new();
-//                let mut values_f64: Vec<f64> = Vec::new();
-//                values.push(format!(" {}%,",collect_progress_percentage_book(&val).await));
-//                values.push(format!(" {}",collect_is_finished_book(&val).await));
-//                values_f64.push(collect_current_time_prg(&val).await);
-//                book_progress_library.push(values);
-//                book_progress_library_cur_time.push(values_f64);
-//                
-//            } else {
-//                // if the book is not starded, `get book progress` is not fetched
-//                // so the empty values are handled here : 
-//                // avoid an out of bound panick
-//                let mut values: Vec<String> = Vec::new();
-//                let mut values_f64: Vec<f64> = Vec::new();
-//                values.push(format!(" Not started yet"));
-//                values.push(format!(""));
-//                values_f64.push(0.0);
-//                book_progress_library.push(values);
-//                book_progress_library_cur_time.push(values_f64);
-//            }
-//        }
-//    }            
-
-    // init for `SearchBook`
-
-    let ids_search_book: Vec<String> = Vec::new();
-    let _auth_names_pod_search_book: Vec<String> = Vec::new();
-    let _auth_names_search_book: Vec<String> = Vec::new();
-    let _published_year_library_search_book: Vec<String> = Vec::new();
-    let _desc_library_search_book: Vec<String> = Vec::new();
-    let auth_names_search_book: Vec<String> = Vec::new();
-    let auth_names_pod_search_book: Vec<String> = Vec::new();
-    let published_year_library_search_book: Vec<String> = Vec::new();
-    let desc_library_search_book: Vec<String> = Vec::new();
-    let duration_library_search_book: Vec<f64> = Vec::new();
-    let book_progress_search_book: Vec<Vec<String>> = Vec::new(); 
-    let book_progress_search_book_cur_time: Vec<Vec<f64>> = Vec::new(); 
-    let search_mode = false;
-    let search_query = "  ".to_string();
-    let all_titles_pod_ep_search: Vec<Vec<String>> = Vec::new(); // init in tui.rs in render search book function
-    let all_ids_pod_ep_search: Vec<Vec<String>> = Vec::new(); 
-    let all_subtitles_pod_ep_search: Vec<Vec<String>> = Vec::new(); 
-    let all_seasons_pod_ep_search: Vec<Vec<String>> = Vec::new(); 
-    let all_episodes_pod_ep_search: Vec<Vec<String>> = Vec::new(); 
-    let all_authors_pod_ep_search: Vec<Vec<String>> = Vec::new(); 
-    let all_descs_pod_ep_search: Vec<Vec<String>> = Vec::new(); 
-    let all_titles_pod_search: Vec<Vec<String>> = Vec::new(); 
-    let all_durations_pod_ep_search: Vec<Vec<String>> = Vec::new(); 
-    let titles_pod_ep_search: Vec<String> = Vec::new();
-    let ids_library_pod_search: Vec<String> = Vec::new(); // library because we take index of library
-    let subtitles_pod_ep_search: Vec<String> = Vec::new();
-    let seasons_pod_ep_search: Vec<String> = Vec::new();
-    let episodes_pod_ep_search: Vec<String> = Vec::new();
-    let authors_pod_ep_search: Vec<String> = Vec::new();
-    let descs_pod_ep_search: Vec<String> = Vec::new();
-    let titles_pod_search: Vec<String> = Vec::new();
-    let durations_pod_ep_search: Vec<String> = Vec::new();
-    let is_from_search_pod = false;
-
-
-
-    //init for `PodcastEpisode`
-    let mut all_titles_pod_ep: Vec<Vec<String>> = Vec::new(); // fetch titles for all podcast episodes. Ex: {titles_pod1_ep1, title_pod1_ep2}, {titles_pod2_ep1, title_pod2_ep2} 
-    let mut all_ids_pod_ep: Vec<Vec<String>> = Vec::new();
-    let mut all_subtitles_pod_ep: Vec<Vec<String>> = Vec::new();
-    let mut all_seasons_pod_ep: Vec<Vec<String>> = Vec::new();
-    let mut all_episodes_pod_ep: Vec<Vec<String>> = Vec::new();
-    let mut all_authors_pod_ep: Vec<Vec<String>> = Vec::new();
-    let mut all_descs_pod_ep: Vec<Vec<String>> = Vec::new();
-    let mut all_titles_pod: Vec<Vec<String>> = Vec::new(); // fetch title of a podcast (not episode)
-    let mut all_durations_pod_ep: Vec<Vec<String>> = Vec::new();
-    let titles_pod_ep: Vec<String> = Vec::new(); // fetch episode titles for a podcast. {titles_pod1_ep1, title_pod1_ep2} 
-    let ids_pod_ep: Vec<String> = Vec::new();
-    let ids_pod_ep_search: Vec<String> = Vec::new();
-    let subtitles_pod_ep: Vec<String> = Vec::new();
-    let seasons_pod_ep: Vec<String> = Vec::new();
-    let episodes_pod_ep: Vec<String> = Vec::new();
-    let authors_pod_ep: Vec<String> = Vec::new();
-    let descs_pod_ep: Vec<String> = Vec::new();
-    let titles_pod: Vec<String> = Vec::new();
-    let durations_pod_ep: Vec<String> = Vec::new();
-
-    if is_podcast {
-    for i in 0..ids_library.len() 
-    {let podcast_episode = get_pod_ep(&token, server_address.clone(), ids_library[i].as_str()).await?;
-        let title = collect_titles_pod_ep(&podcast_episode).await;
-        all_titles_pod_ep.push(title);
-        let id = collect_ids_pod_ep(&podcast_episode).await;
-        all_ids_pod_ep.push(id);
-        let sub = collect_subtitles_pod_ep(&podcast_episode).await;
-        all_subtitles_pod_ep.push(sub);
-        let seasons = collect_seasons_pod_ep(&podcast_episode).await;
-        all_seasons_pod_ep.push(seasons);
-        let numep = collect_episodes_pod_ep(&podcast_episode).await;
-        all_episodes_pod_ep.push(numep);
-        let authors = collect_authors_pod_ep(&podcast_episode).await;
-        all_authors_pod_ep.push(authors);
-        let desc = collect_descs_pod_ep(&podcast_episode).await;
-        all_descs_pod_ep.push(desc);
-        let title_pod = collect_titles_pod(&podcast_episode).await;
-        all_titles_pod.push(title_pod);
-        let duration = collect_durations_pod_ep(&podcast_episode).await;
-        all_durations_pod_ep.push(duration);
-    }
-}
-    // init for `Settings`
-    let settings = vec!["Account".to_string(), "Library".to_string(), "About".to_string(), "Update and uninstall".to_string()];
-
-    // init for `SettingsAccount`
-    let mut all_usernames: Vec<String> = Vec::new();
-    let mut all_server_addresses: Vec<String> = Vec::new();
-    if let Some(var_username) = database.default_usr.get(0) {
-        all_usernames.push(var_username.clone());
-    }
-    if let Some(var_server_address) = database.default_usr.get(1) {
-        all_server_addresses.push(var_server_address.clone());
-    }
-
-    // init variables for for scrolling into description section 
-    let scroll_offset = 0;
-
-    // Default view_state at launch
-    let mut view_state = AppView::Home; // By default, Home will be the first AppView launched when the app start
-    if _ids_cnt_list.is_empty() {
-
-        view_state = AppView::Library; // If `Home` is empty (no book or podcast to continue)
-    }
-
-    // init start_vlc variables
-    let is_cvlc = config.player.cvlc.clone();
-    let is_cvlc_term = config.player.cvlc_term.clone();
-    let mut start_vlc_program = match is_cvlc.as_str() {
-        "1" => "cvlc".to_string(),
-        _ => "vlc".to_string(),
-    };
-    if cfg!(target_os = "macos") {
-        start_vlc_program = "/Applications/VLC.app/Contents/MacOS/VLC".to_string();
-    }
-
-    // Init for check_update
-    let update_msg = match check_update().await {
-        Some(msg) => msg,
-        None => "".to_string(),
-    };
-
-    // Init ListeState for `Home` list (continue listening)
-    let mut list_state_cnt_list = ListState::default(); // init the ListState ratatui's widget
-    list_state_cnt_list.select(Some(0)); // select the first item of the list when app is launch
-
-    // Init ListeState for `Library` list
-    let mut list_state_library = ListState::default(); 
-    list_state_library.select(Some(0)); 
-
-    // Init ListeState for `SearchBook` list
-    let mut list_state_search_results = ListState::default(); 
-    list_state_search_results.select(Some(0)); 
-
-    // Init ListState for `PodacastEpisode` list
-    let mut list_state_pod_ep = ListState::default();
-    list_state_pod_ep.select(Some(0));
-
-    // Init ListState for `Settings` list
-    let mut list_state_settings = ListState::default();
-    list_state_settings.select(Some(0));
-
-    // Init ListState for `SettingsAccount` list
-    let mut list_state_settings_account = ListState::default();
-    list_state_settings_account.select(Some(0));
-
-    // Init ListState for `SettingsLibrary` list
-    let mut list_state_settings_library = ListState::default();
-    list_state_settings_library.select(Some(0));
-
-    // Init ListState for `SettingsAbout` list
-    let mut list_state_settings_about = ListState::default();
-    list_state_settings_about.select(Some(0));
-
-    // Init ListState for `SettingsUpdateUninstall` list
-    let mut list_state_settings_update_uninstall = ListState::default();
-    list_state_settings_update_uninstall.select(Some(0));
-
-    Ok(Self {
-        database,
-        id_selected_lib,
-        token: Some(token),
-        should_exit: false,
-        list_state_cnt_list,
-        list_state_library,
-        list_state_search_results,
-        list_state_pod_ep,
-        list_state_settings,
-        list_state_settings_account,
-        list_state_settings_library,
-        list_state_settings_about,
-        list_state_settings_update_uninstall,
-        _titles_cnt_list,
-        auth_names_cnt_list,
-        pub_year_cnt_list,
-        duration_cnt_list,
-        desc_cnt_list,
-        _ids_cnt_list,
-        view_state,
-        titles_library,
-        ids_library,
-        auth_names_library,
-        ids_search_book,
-        search_mode,
-        search_query,
-        is_podcast,
-        all_titles_pod_ep,
-        all_ids_pod_ep,
-        titles_pod_ep,
-        ids_pod_ep,
-        ids_pod_ep_search,
-        ids_ep_cnt_list, 
-        all_titles_pod_ep_search,
-        titles_pod_ep_search,
-        is_from_search_pod,
-        ids_library_pod_search,
-        all_ids_pod_ep_search,
-        libraries_names,
-        libraries_ids,
-        media_types,
-        library_name,
-        media_type,
-        lib_name_type,
-        settings,
-        all_usernames,
-        all_server_addresses,
-        username,
-        server_address,
-        server_address_pretty,
-        scroll_offset,
-        subtitles_pod_cnt_list,
-        nums_ep_pod_cnt_list,
-        seasons_pod_cnt_list,
-        authors_pod_cnt_list,
-        descs_pod_cnt_list,
-        titles_pod_cnt_list,
-        durations_pod_cnt_list,
-        published_year_library,
-        desc_library,
-        duration_library,
-        auth_names_library_pod,
-        all_subtitles_pod_ep,
-        all_seasons_pod_ep,
-        all_episodes_pod_ep,
-        all_authors_pod_ep,
-        all_descs_pod_ep,
-        all_titles_pod,
-        all_durations_pod_ep,
-        subtitles_pod_ep,
-        seasons_pod_ep,
-        episodes_pod_ep,
-        authors_pod_ep,
-        descs_pod_ep,
-        titles_pod,
-        durations_pod_ep,
-        subtitles_pod_ep_search,
-        seasons_pod_ep_search,
-        episodes_pod_ep_search,
-        authors_pod_ep_search,
-        descs_pod_ep_search,
-        titles_pod_search,
-        durations_pod_ep_search,
-        all_subtitles_pod_ep_search,
-        all_seasons_pod_ep_search,
-        all_episodes_pod_ep_search,
-        all_authors_pod_ep_search,
-        all_descs_pod_ep_search,
-        all_titles_pod_search,
-        all_durations_pod_ep_search,
-        auth_names_pod_search_book,
-        auth_names_search_book,
-        published_year_library_search_book,
-        desc_library_search_book,
-        duration_library_search_book,
-        book_progress_cnt_list,
-        book_progress_cnt_list_cur_time,
- //       book_progress_library,
- //       book_progress_library_cur_time,
-        book_progress_search_book,
-        book_progress_search_book_cur_time,
-        is_cvlc,
-        is_cvlc_term,
-        start_vlc_program,
-        config,
-        changelog,
-        update_msg,
-    })
-    }
-
-
-// handle key
-pub fn handle_key(&mut self, key: KeyEvent) {
-    // init variable for player
-    let mut is_playback = true;
-
-    if key.kind != KeyEventKind::Press {
-        return;
-    }
-
-
-    match key.code {
-        // PLAYER //
-        // toggle playback/pause
-        KeyCode::Char(' ') => {
-            let _ = handle_key_player(" ", self.config.player.address.as_str(), self.config.player.port.as_str(), &mut is_playback, self.username.as_str());
+        // retrieve name and mediatype of the current librarie
+        if let Some(index) = libraries_ids.iter().position(|x| x == &target) {
+            library_name = libraries_names[index].clone();
+            media_type = media_types[index].clone();
         }
-        // jump forward
-        KeyCode::Char('p') => {
-            let _ = handle_key_player("p", self.config.player.address.as_str(), self.config.player.port.as_str(), &mut is_playback, self.username.as_str());
-        }
+        let lib_name_type = format!("📖 {} ({})", library_name, media_type);
 
-        // jump backward
-        KeyCode::Char('u') => {
-            let _ = handle_key_player("u", self.config.player.address.as_str(), self.config.player.port.as_str(), &mut is_playback, self.username.as_str());
-        }
+        // init is_podcast
+        let is_podcast = media_type == "podcast";
 
-        // next chapter
-        KeyCode::Char('P') => {
-            let _  = handle_key_player("P", self.config.player.address.as_str(), self.config.player.port.as_str(), &mut is_playback, self.username.as_str());
-        }
+        // init for `Home` (continue listening)
+        let mut _titles_cnt_list: Vec<String> = Vec::new();
+        let mut auth_names_cnt_list: Vec<String> = Vec::new();
+        let mut pub_year_cnt_list: Vec<String> = Vec::new();
+        let mut duration_cnt_list: Vec<f64> = Vec::new();
+        let mut desc_cnt_list: Vec<String> = Vec::new();
+        let mut _ids_cnt_list: Vec<String> = Vec::new();
+        let mut ids_ep_cnt_list: Vec<String> = Vec::new();
+        let mut subtitles_pod_cnt_list: Vec<String> = Vec::new();
+        let mut nums_ep_pod_cnt_list: Vec<String> = Vec::new();
+        let mut seasons_pod_cnt_list: Vec<String> = Vec::new();
+        let mut authors_pod_cnt_list: Vec<String> = Vec::new();
+        let mut descs_pod_cnt_list: Vec<String> = Vec::new();
+        let mut titles_pod_cnt_list: Vec<String> = Vec::new();
+        let mut durations_pod_cnt_list: Vec<String> = Vec::new();
+        let mut book_progress_cnt_list: Vec<Vec<String>> = Vec::new();
+        let mut book_progress_cnt_list_cur_time: Vec<Vec<f64>> = Vec::new();
 
-        // previous chapter
-        KeyCode::Char('U') => {
-            let _ = handle_key_player("U", self.config.player.address.as_str(), self.config.player.port.as_str(), &mut is_playback, self.username.as_str());
-        }
-
-        // speed rate up
-        KeyCode::Char('O') => {
-            let _ = handle_key_player("O", self.config.player.address.as_str(), self.config.player.port.as_str(), &mut is_playback, self.username.as_str()); 
-        }
-
-        // speed rate down
-        KeyCode::Char('I') => {
-            let _ = handle_key_player("I", self.config.player.address.as_str(), self.config.player.port.as_str(), &mut is_playback, self.username.as_str()); 
-        }
-
-        // volume up
-        KeyCode::Char('o') => {
-            let _ = handle_key_player("o", self.config.player.address.as_str(), self.config.player.port.as_str(), &mut is_playback, self.username.as_str()); 
-        }
-
-        // volume down
-        KeyCode::Char('i') => {
-            let _ = handle_key_player("i", self.config.player.address.as_str(), self.config.player.port.as_str(), &mut is_playback, self.username.as_str()); 
-        }
-
-        // shutdown VLC
-        KeyCode::Char('Y') => {
-            let _ = handle_key_player("Y", self.config.player.address.as_str(), self.config.player.port.as_str(), &mut is_playback, self.username.as_str()); 
-        }
-
-        // show key bindings
-        KeyCode::Char('B') => {
-            let value = get_is_show_key_bindings(self.username.as_str());
-            if value == "0" {
-            let _ = update_is_show_key_bindings("1", self.username.as_str());
-            } else if value == "1" {
-            let _ = update_is_show_key_bindings("0", self.username.as_str());
+        if is_podcast {
+            // init for  `Home` (continue listening) for podcasts
+            let continue_listening_pod = get_continue_listening_pod(
+                &token,
+                server_address.clone(),
+                &id_selected_lib.clone(),
+            )
+            .await?;
+            _ids_cnt_list = collect_ids_pod_cnt_list(&continue_listening_pod).await; // id of a podcast
+            _titles_cnt_list = collect_titles_cnt_list_pod(&continue_listening_pod).await; // title of podcast ep
+            ids_ep_cnt_list = collect_ids_ep_pod_cnt_list(&continue_listening_pod).await; // id of a podcast episode
+            subtitles_pod_cnt_list = collect_subtitles_pod_cnt_list(&continue_listening_pod).await;
+            nums_ep_pod_cnt_list = collect_nums_ep_pod_cnt_list(&continue_listening_pod).await;
+            seasons_pod_cnt_list = collect_seasons_pod_cnt_list(&continue_listening_pod).await;
+            authors_pod_cnt_list = collect_authors_pod_cnt_list(&continue_listening_pod).await;
+            descs_pod_cnt_list = collect_descs_pod_cnt_list(&continue_listening_pod).await;
+            titles_pod_cnt_list = collect_titles_pod_cnt_list(&continue_listening_pod).await; // title of a podcast
+            durations_pod_cnt_list = collect_durations_pod_cnt_list(&continue_listening_pod).await;
+        } else {
+            // init for  `Home` (continue listening) for books
+            let continue_listening =
+                get_continue_listening(&token, server_address.clone(), &id_selected_lib.clone())
+                    .await?;
+            _titles_cnt_list = collect_titles_cnt_list(&continue_listening).await;
+            auth_names_cnt_list = collect_auth_names_cnt_list(&continue_listening).await;
+            pub_year_cnt_list = collect_pub_year_cnt_list(&continue_listening).await;
+            duration_cnt_list = collect_duration_cnt_list(&continue_listening).await;
+            desc_cnt_list = collect_desc_cnt_list(&continue_listening).await;
+            _ids_cnt_list = collect_ids_cnt_list(&continue_listening).await;
+            for id in _ids_cnt_list.clone() {
+                if let Ok(val) = get_book_progress(&token, &id, server_address.clone()).await {
+                    let mut values: Vec<String> = Vec::new();
+                    let mut values_f64: Vec<f64> = Vec::new();
+                    values.push(collect_progress_percentage_book(&val).await);
+                    values.push(collect_is_finished_book(&val).await);
+                    values_f64.push(collect_current_time_prg(&val).await);
+                    book_progress_cnt_list.push(values);
+                    book_progress_cnt_list_cur_time.push(values_f64);
+                } else {
+                    // if the book is not starded, `get book progress` is not fetched
+                    // so the empty values are handled here :
+                    // avoid an out of bound panick
+                    let mut values: Vec<String> = Vec::new();
+                    let mut values_f64: Vec<f64> = Vec::new();
+                    values.push(" N/A".to_string());
+                    values.push(" N/A".to_string());
+                    values_f64.push(0.0);
+                    book_progress_cnt_list.push(values);
+                    book_progress_cnt_list_cur_time.push(values_f64);
+                }
             }
         }
 
+        //init for `Library ` (all books  or podcasts of a Library (shelf))
+        let all_books = get_all_books(&token, &id_selected_lib, server_address.clone()).await?;
+        let titles_library = collect_titles_library(&all_books).await;
+        let ids_library = collect_ids_library(&all_books).await;
+        let auth_names_library = collect_auth_names_library(&all_books).await; // for a book
+        let auth_names_library_pod = collect_auth_names_library_pod(&all_books).await; // for a podcast
+        let published_year_library = collect_published_year_library(&all_books).await;
+        let desc_library = collect_desc_library(&all_books).await;
+        let duration_library = collect_duration_library(&all_books).await;
+        //    let mut book_progress_library: Vec<Vec<String>> = Vec::new();
+        //    let mut book_progress_library_cur_time: Vec<Vec<f64>> = Vec::new();
+        //    if !is_podcast{
+        //        for id in _ids_cnt_list.clone() {
+        //            if let Ok(val) = get_book_progress(&token, &id, server_address.clone()).await {
+        //                let mut values: Vec<String> = Vec::new();
+        //                let mut values_f64: Vec<f64> = Vec::new();
+        //                values.push(format!(" {}%,",collect_progress_percentage_book(&val).await));
+        //                values.push(format!(" {}",collect_is_finished_book(&val).await));
+        //                values_f64.push(collect_current_time_prg(&val).await);
+        //                book_progress_library.push(values);
+        //                book_progress_library_cur_time.push(values_f64);
+        //
+        //            } else {
+        //                // if the book is not starded, `get book progress` is not fetched
+        //                // so the empty values are handled here :
+        //                // avoid an out of bound panick
+        //                let mut values: Vec<String> = Vec::new();
+        //                let mut values_f64: Vec<f64> = Vec::new();
+        //                values.push(format!(" Not started yet"));
+        //                values.push(format!(""));
+        //                values_f64.push(0.0);
+        //                book_progress_library.push(values);
+        //                book_progress_library_cur_time.push(values_f64);
+        //            }
+        //        }
+        //    }
 
+        // init for `SearchBook`
 
-        // END PLAYER //
+        let ids_search_book: Vec<String> = Vec::new();
+        let _auth_names_pod_search_book: Vec<String> = Vec::new();
+        let _auth_names_search_book: Vec<String> = Vec::new();
+        let _published_year_library_search_book: Vec<String> = Vec::new();
+        let _desc_library_search_book: Vec<String> = Vec::new();
+        let auth_names_search_book: Vec<String> = Vec::new();
+        let auth_names_pod_search_book: Vec<String> = Vec::new();
+        let published_year_library_search_book: Vec<String> = Vec::new();
+        let desc_library_search_book: Vec<String> = Vec::new();
+        let duration_library_search_book: Vec<f64> = Vec::new();
+        let book_progress_search_book: Vec<Vec<String>> = Vec::new();
+        let book_progress_search_book_cur_time: Vec<Vec<f64>> = Vec::new();
+        let search_mode = false;
+        let search_query = "  ".to_string();
+        let all_titles_pod_ep_search: Vec<Vec<String>> = Vec::new(); // init in tui.rs in render search book function
+        let all_ids_pod_ep_search: Vec<Vec<String>> = Vec::new();
+        let all_subtitles_pod_ep_search: Vec<Vec<String>> = Vec::new();
+        let all_seasons_pod_ep_search: Vec<Vec<String>> = Vec::new();
+        let all_episodes_pod_ep_search: Vec<Vec<String>> = Vec::new();
+        let all_authors_pod_ep_search: Vec<Vec<String>> = Vec::new();
+        let all_descs_pod_ep_search: Vec<Vec<String>> = Vec::new();
+        let all_titles_pod_search: Vec<Vec<String>> = Vec::new();
+        let all_durations_pod_ep_search: Vec<Vec<String>> = Vec::new();
+        let titles_pod_ep_search: Vec<String> = Vec::new();
+        let ids_library_pod_search: Vec<String> = Vec::new(); // library because we take index of library
+        let subtitles_pod_ep_search: Vec<String> = Vec::new();
+        let seasons_pod_ep_search: Vec<String> = Vec::new();
+        let episodes_pod_ep_search: Vec<String> = Vec::new();
+        let authors_pod_ep_search: Vec<String> = Vec::new();
+        let descs_pod_ep_search: Vec<String> = Vec::new();
+        let titles_pod_search: Vec<String> = Vec::new();
+        let durations_pod_ep_search: Vec<String> = Vec::new();
+        let is_from_search_pod = false;
 
-        KeyCode::Char('/') => {
-            let _ = self.search_active();
-        }
-        KeyCode::Char('S') => {
-            self.view_state = AppView::Settings;
-        }
-        KeyCode::Tab => {
-            if self.is_from_search_pod {
-                self.is_from_search_pod = false;
-            };
-            self.toggle_view()
-        }
+        //init for `PodcastEpisode`
+        let mut all_titles_pod_ep: Vec<Vec<String>> = Vec::new(); // fetch titles for all podcast episodes. Ex: {titles_pod1_ep1, title_pod1_ep2}, {titles_pod2_ep1, title_pod2_ep2}
+        let mut all_ids_pod_ep: Vec<Vec<String>> = Vec::new();
+        let mut all_subtitles_pod_ep: Vec<Vec<String>> = Vec::new();
+        let mut all_seasons_pod_ep: Vec<Vec<String>> = Vec::new();
+        let mut all_episodes_pod_ep: Vec<Vec<String>> = Vec::new();
+        let mut all_authors_pod_ep: Vec<Vec<String>> = Vec::new();
+        let mut all_descs_pod_ep: Vec<Vec<String>> = Vec::new();
+        let mut all_titles_pod: Vec<Vec<String>> = Vec::new(); // fetch title of a podcast (not episode)
+        let mut all_durations_pod_ep: Vec<Vec<String>> = Vec::new();
+        let titles_pod_ep: Vec<String> = Vec::new(); // fetch episode titles for a podcast. {titles_pod1_ep1, title_pod1_ep2}
+        let ids_pod_ep: Vec<String> = Vec::new();
+        let ids_pod_ep_search: Vec<String> = Vec::new();
+        let subtitles_pod_ep: Vec<String> = Vec::new();
+        let seasons_pod_ep: Vec<String> = Vec::new();
+        let episodes_pod_ep: Vec<String> = Vec::new();
+        let authors_pod_ep: Vec<String> = Vec::new();
+        let descs_pod_ep: Vec<String> = Vec::new();
+        let titles_pod: Vec<String> = Vec::new();
+        let durations_pod_ep: Vec<String> = Vec::new();
 
-        KeyCode::Char('Q') | KeyCode::Esc => {
-
-            // display message 
-            let message_quit = "Exiting the application and syncing data, please hold on.";
-            let mut stdout = stdout();
-            let _ = pop_message(&mut stdout, 3, message_quit);
-
-            // close and sync session before close the app
-            let token = self.token.clone();  
-            let server_address = self.server_address.clone();
-            let username = self.username.clone();
-            let player_address = self.config.player.address.clone();
-            let port = self.config.player.port.clone();
-            let _ = update_is_vlc_running("0", username.as_str());
-
-
-            tokio::spawn(async move {
-                let _ = sync_session_from_database(token, server_address, username, true, "Q", player_address, port).await;
-            });
-
-        }        
-
-        KeyCode::Char('j') | KeyCode::Down => {
-            self.select_next();
-            self.scroll_offset = 0; 
-
-        }
-        // scroll up into description section
-        KeyCode::Char('J') => self.scroll_offset += 1,
-        // go start description section
-        KeyCode::Char('H') => self.scroll_offset = 0,
-        KeyCode::Char('k') | KeyCode::Up => {
-            self.select_previous(); 
-            self.scroll_offset = 0; 
-        }
-
-        // scroll down into description section
-        KeyCode::Char('K') => {
-            if usize::from(self.scroll_offset) > 0 {
-                self.scroll_offset -= 1;
+        if is_podcast {
+            for item in ids_library.iter() {
+                let podcast_episode =
+                    get_pod_ep(&token, server_address.clone(), item.as_str()).await?;
+                let title = collect_titles_pod_ep(&podcast_episode).await;
+                all_titles_pod_ep.push(title);
+                let id = collect_ids_pod_ep(&podcast_episode).await;
+                all_ids_pod_ep.push(id);
+                let sub = collect_subtitles_pod_ep(&podcast_episode).await;
+                all_subtitles_pod_ep.push(sub);
+                let seasons = collect_seasons_pod_ep(&podcast_episode).await;
+                all_seasons_pod_ep.push(seasons);
+                let numep = collect_episodes_pod_ep(&podcast_episode).await;
+                all_episodes_pod_ep.push(numep);
+                let authors = collect_authors_pod_ep(&podcast_episode).await;
+                all_authors_pod_ep.push(authors);
+                let desc = collect_descs_pod_ep(&podcast_episode).await;
+                all_descs_pod_ep.push(desc);
+                let title_pod = collect_titles_pod(&podcast_episode).await;
+                all_titles_pod.push(title_pod);
+                let duration = collect_durations_pod_ep(&podcast_episode).await;
+                all_durations_pod_ep.push(duration);
             }
         }
-        KeyCode::Char('g') | KeyCode::Home => {
-            self.select_first();
-            self.scroll_offset = 0; 
-        }        
-        KeyCode::Char('G') | KeyCode::End => {
-            self.select_last();
-            self.scroll_offset = 0; 
+        // init for `Settings`
+        let settings = vec![
+            "Account".to_string(),
+            "Library".to_string(),
+            "About".to_string(),
+            "Update and uninstall".to_string(),
+        ];
+
+        // init for `SettingsAccount`
+        let mut all_usernames: Vec<String> = Vec::new();
+        let mut all_server_addresses: Vec<String> = Vec::new();
+        if let Some(var_username) = database.default_usr.first() {
+            all_usernames.push(var_username.clone());
         }
-        KeyCode::Char('h') => {
-            // To return to a page
-            match self.view_state {
-                AppView::SettingsAccount => {self.view_state = AppView::Settings} 
-                AppView::SettingsLibrary => {self.view_state = AppView::Settings} 
-                AppView::SettingsAbout => {self.view_state = AppView::Settings} 
-                AppView::SettingsUpdateUninstall => {self.view_state = AppView::Settings} 
-                AppView::Settings => {self.view_state = AppView::Home} 
-                AppView::PodcastEpisode => {
-                    if self.is_from_search_pod {
-                        self.view_state = AppView::SearchBook
-                    } else {
-                        self.view_state = AppView::Library
+        if let Some(var_server_address) = database.default_usr.get(1) {
+            all_server_addresses.push(var_server_address.clone());
+        }
+
+        // init variables for for scrolling into description section
+        let scroll_offset = 0;
+
+        // Default view_state at launch
+        let mut view_state = AppView::Home; // By default, Home will be the first AppView launched when the app start
+        if _ids_cnt_list.is_empty() {
+            view_state = AppView::Library; // If `Home` is empty (no book or podcast to continue)
+        }
+
+        // init start_vlc variables
+        let is_cvlc = config.player.cvlc.clone();
+        let is_cvlc_term = config.player.cvlc_term.clone();
+        let mut start_vlc_program = match is_cvlc.as_str() {
+            "1" => "cvlc".to_string(),
+            _ => "vlc".to_string(),
+        };
+        if cfg!(target_os = "macos") {
+            start_vlc_program = "/Applications/VLC.app/Contents/MacOS/VLC".to_string();
+        }
+
+        // Init for check_update
+        let update_msg = match check_update().await {
+            Some(msg) => msg,
+            None => "".to_string(),
+        };
+
+        // Init ListeState for `Home` list (continue listening)
+        let mut list_state_cnt_list = ListState::default(); // init the ListState ratatui's widget
+        list_state_cnt_list.select(Some(0)); // select the first item of the list when app is launch
+
+        // Init ListeState for `Library` list
+        let mut list_state_library = ListState::default();
+        list_state_library.select(Some(0));
+
+        // Init ListeState for `SearchBook` list
+        let mut list_state_search_results = ListState::default();
+        list_state_search_results.select(Some(0));
+
+        // Init ListState for `PodacastEpisode` list
+        let mut list_state_pod_ep = ListState::default();
+        list_state_pod_ep.select(Some(0));
+
+        // Init ListState for `Settings` list
+        let mut list_state_settings = ListState::default();
+        list_state_settings.select(Some(0));
+
+        // Init ListState for `SettingsAccount` list
+        let mut list_state_settings_account = ListState::default();
+        list_state_settings_account.select(Some(0));
+
+        // Init ListState for `SettingsLibrary` list
+        let mut list_state_settings_library = ListState::default();
+        list_state_settings_library.select(Some(0));
+
+        // Init ListState for `SettingsAbout` list
+        let mut list_state_settings_about = ListState::default();
+        list_state_settings_about.select(Some(0));
+
+        // Init ListState for `SettingsUpdateUninstall` list
+        let mut list_state_settings_update_uninstall = ListState::default();
+        list_state_settings_update_uninstall.select(Some(0));
+
+        Ok(Self {
+            database,
+            id_selected_lib,
+            token: Some(token),
+            should_exit: false,
+            list_state_cnt_list,
+            list_state_library,
+            list_state_search_results,
+            list_state_pod_ep,
+            list_state_settings,
+            list_state_settings_account,
+            list_state_settings_library,
+            list_state_settings_about,
+            list_state_settings_update_uninstall,
+            _titles_cnt_list,
+            auth_names_cnt_list,
+            pub_year_cnt_list,
+            duration_cnt_list,
+            desc_cnt_list,
+            _ids_cnt_list,
+            view_state,
+            titles_library,
+            ids_library,
+            auth_names_library,
+            ids_search_book,
+            search_mode,
+            search_query,
+            is_podcast,
+            all_titles_pod_ep,
+            all_ids_pod_ep,
+            titles_pod_ep,
+            ids_pod_ep,
+            ids_pod_ep_search,
+            ids_ep_cnt_list,
+            all_titles_pod_ep_search,
+            titles_pod_ep_search,
+            is_from_search_pod,
+            ids_library_pod_search,
+            all_ids_pod_ep_search,
+            libraries_names,
+            libraries_ids,
+            media_types,
+            library_name,
+            media_type,
+            lib_name_type,
+            settings,
+            all_usernames,
+            all_server_addresses,
+            username,
+            server_address,
+            server_address_pretty,
+            scroll_offset,
+            subtitles_pod_cnt_list,
+            nums_ep_pod_cnt_list,
+            seasons_pod_cnt_list,
+            authors_pod_cnt_list,
+            descs_pod_cnt_list,
+            titles_pod_cnt_list,
+            durations_pod_cnt_list,
+            published_year_library,
+            desc_library,
+            duration_library,
+            auth_names_library_pod,
+            all_subtitles_pod_ep,
+            all_seasons_pod_ep,
+            all_episodes_pod_ep,
+            all_authors_pod_ep,
+            all_descs_pod_ep,
+            all_titles_pod,
+            all_durations_pod_ep,
+            subtitles_pod_ep,
+            seasons_pod_ep,
+            episodes_pod_ep,
+            authors_pod_ep,
+            descs_pod_ep,
+            titles_pod,
+            durations_pod_ep,
+            subtitles_pod_ep_search,
+            seasons_pod_ep_search,
+            episodes_pod_ep_search,
+            authors_pod_ep_search,
+            descs_pod_ep_search,
+            titles_pod_search,
+            durations_pod_ep_search,
+            all_subtitles_pod_ep_search,
+            all_seasons_pod_ep_search,
+            all_episodes_pod_ep_search,
+            all_authors_pod_ep_search,
+            all_descs_pod_ep_search,
+            all_titles_pod_search,
+            all_durations_pod_ep_search,
+            auth_names_pod_search_book,
+            auth_names_search_book,
+            published_year_library_search_book,
+            desc_library_search_book,
+            duration_library_search_book,
+            book_progress_cnt_list,
+            book_progress_cnt_list_cur_time,
+            //       book_progress_library,
+            //       book_progress_library_cur_time,
+            book_progress_search_book,
+            book_progress_search_book_cur_time,
+            is_cvlc,
+            is_cvlc_term,
+            start_vlc_program,
+            config,
+            changelog,
+            update_msg,
+        })
+    }
+
+    // handle key
+    pub fn handle_key(&mut self, key: KeyEvent) {
+        // init variable for player
+        let mut is_playback = true;
+
+        if key.kind != KeyEventKind::Press {
+            return;
+        }
+
+        match key.code {
+            // PLAYER //
+            // toggle playback/pause
+            KeyCode::Char(' ') => {
+                let _ = handle_key_player(
+                    " ",
+                    self.config.player.address.as_str(),
+                    self.config.player.port.as_str(),
+                    &mut is_playback,
+                    self.username.as_str(),
+                );
+            }
+            // jump forward
+            KeyCode::Char('p') => {
+                let _ = handle_key_player(
+                    "p",
+                    self.config.player.address.as_str(),
+                    self.config.player.port.as_str(),
+                    &mut is_playback,
+                    self.username.as_str(),
+                );
+            }
+
+            // jump backward
+            KeyCode::Char('u') => {
+                let _ = handle_key_player(
+                    "u",
+                    self.config.player.address.as_str(),
+                    self.config.player.port.as_str(),
+                    &mut is_playback,
+                    self.username.as_str(),
+                );
+            }
+
+            // next chapter
+            KeyCode::Char('P') => {
+                let _ = handle_key_player(
+                    "P",
+                    self.config.player.address.as_str(),
+                    self.config.player.port.as_str(),
+                    &mut is_playback,
+                    self.username.as_str(),
+                );
+            }
+
+            // previous chapter
+            KeyCode::Char('U') => {
+                let _ = handle_key_player(
+                    "U",
+                    self.config.player.address.as_str(),
+                    self.config.player.port.as_str(),
+                    &mut is_playback,
+                    self.username.as_str(),
+                );
+            }
+
+            // speed rate up
+            KeyCode::Char('O') => {
+                let _ = handle_key_player(
+                    "O",
+                    self.config.player.address.as_str(),
+                    self.config.player.port.as_str(),
+                    &mut is_playback,
+                    self.username.as_str(),
+                );
+            }
+
+            // speed rate down
+            KeyCode::Char('I') => {
+                let _ = handle_key_player(
+                    "I",
+                    self.config.player.address.as_str(),
+                    self.config.player.port.as_str(),
+                    &mut is_playback,
+                    self.username.as_str(),
+                );
+            }
+
+            // volume up
+            KeyCode::Char('o') => {
+                let _ = handle_key_player(
+                    "o",
+                    self.config.player.address.as_str(),
+                    self.config.player.port.as_str(),
+                    &mut is_playback,
+                    self.username.as_str(),
+                );
+            }
+
+            // volume down
+            KeyCode::Char('i') => {
+                let _ = handle_key_player(
+                    "i",
+                    self.config.player.address.as_str(),
+                    self.config.player.port.as_str(),
+                    &mut is_playback,
+                    self.username.as_str(),
+                );
+            }
+
+            // shutdown VLC
+            KeyCode::Char('Y') => {
+                let _ = handle_key_player(
+                    "Y",
+                    self.config.player.address.as_str(),
+                    self.config.player.port.as_str(),
+                    &mut is_playback,
+                    self.username.as_str(),
+                );
+            }
+
+            // show key bindings
+            KeyCode::Char('B') => {
+                let value = get_is_show_key_bindings(self.username.as_str());
+                if value == "0" {
+                    let _ = update_is_show_key_bindings("1", self.username.as_str());
+                } else if value == "1" {
+                    let _ = update_is_show_key_bindings("0", self.username.as_str());
+                }
+            }
+
+            // END PLAYER //
+            KeyCode::Char('/') => {
+                let _ = self.search_active();
+            }
+            KeyCode::Char('S') => {
+                self.view_state = AppView::Settings;
+            }
+            KeyCode::Tab => {
+                if self.is_from_search_pod {
+                    self.is_from_search_pod = false;
+                };
+                self.toggle_view()
+            }
+
+            KeyCode::Char('Q') | KeyCode::Esc => {
+                // display message
+                let message_quit = "Exiting the application and syncing data, please hold on.";
+                let mut stdout = stdout();
+                let _ = pop_message(&mut stdout, 3, message_quit);
+
+                // close and sync session before close the app
+                let token = self.token.clone();
+                let server_address = self.server_address.clone();
+                let username = self.username.clone();
+                let player_address = self.config.player.address.clone();
+                let port = self.config.player.port.clone();
+                let _ = update_is_vlc_running("0", username.as_str());
+
+                tokio::spawn(async move {
+                    let _ = sync_session_from_database(
+                        token,
+                        server_address,
+                        username,
+                        true,
+                        "Q",
+                        player_address,
+                        port,
+                    )
+                    .await;
+                });
+            }
+
+            KeyCode::Char('j') | KeyCode::Down => {
+                self.select_next();
+                self.scroll_offset = 0;
+            }
+            // scroll up into description section
+            KeyCode::Char('J') => self.scroll_offset += 1,
+            // go start description section
+            KeyCode::Char('H') => self.scroll_offset = 0,
+            KeyCode::Char('k') | KeyCode::Up => {
+                self.select_previous();
+                self.scroll_offset = 0;
+            }
+
+            // scroll down into description section
+            KeyCode::Char('K') => {
+                if usize::from(self.scroll_offset) > 0 {
+                    self.scroll_offset -= 1;
+                }
+            }
+            KeyCode::Char('g') | KeyCode::Home => {
+                self.select_first();
+                self.scroll_offset = 0;
+            }
+            KeyCode::Char('G') | KeyCode::End => {
+                self.select_last();
+                self.scroll_offset = 0;
+            }
+            KeyCode::Char('h') => {
+                // To return to a page
+                match self.view_state {
+                    AppView::SettingsAccount => self.view_state = AppView::Settings,
+                    AppView::SettingsLibrary => self.view_state = AppView::Settings,
+                    AppView::SettingsAbout => self.view_state = AppView::Settings,
+                    AppView::SettingsUpdateUninstall => self.view_state = AppView::Settings,
+                    AppView::Settings => self.view_state = AppView::Home,
+                    AppView::PodcastEpisode => {
+                        if self.is_from_search_pod {
+                            self.view_state = AppView::SearchBook
+                        } else {
+                            self.view_state = AppView::Library
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            KeyCode::Char('l') | KeyCode::Right | KeyCode::Enter => {
+                // Clone needed because variables will be used in a spawn
+                let token = self.token.clone();
+                let port = self.config.player.port.clone();
+                let address_player = self.config.player.address.clone();
+                let server_address = self.server_address.clone();
+                let username = self.username.clone();
+
+                // Init for `Continue Listening` (AppView::Home)
+                let ids_cnt_list = self._ids_cnt_list.clone();
+                let selected_cnt_list = self.list_state_cnt_list.selected();
+
+                // Init for `Library`
+                let ids_library = self.ids_library.clone();
+                let selected_library = self.list_state_library.selected();
+
+                // Init for `Search Book`
+                let ids_search_book = self.ids_search_book.clone();
+                let selected_search_book = self.list_state_search_results.selected();
+
+                // Init for `PodcastEpisode`
+                if self.is_podcast {
+                    if let Some(index) = selected_library {
+                        if let Some(_id_pod) = ids_library.get(index) {
+                            self.ids_pod_ep = self.all_ids_pod_ep[index].clone();
+                        }
+                    }
+                    if let Some(index) = selected_search_book {
+                        // ids_library_pod_search because we need the pod id and he is given by
+                        // this variable
+                        if let Some(_id_pod) = self.ids_library_pod_search.get(index) {
+                            //    println!("{:?}", id_pod);
+                            self.ids_pod_ep_search = self.all_ids_pod_ep_search[index].clone();
+                            //   println!("{:?}", all_ids_pod_ep_search_clone[index]);
+                        }
                     }
                 }
-                _ => {}
-            }
-        }        
-        KeyCode::Char('l') | KeyCode::Right | KeyCode::Enter => {
-            // Clone needed because variables will be used in a spawn
-            let token = self.token.clone();
-            let port = self.config.player.port.clone();
-            let address_player = self.config.player.address.clone();
-            let server_address = self.server_address.clone();
-            let username = self.username.clone();
+                // Init for `SettingsAccount`
+                let selected_account = self.list_state_settings_account.selected();
 
-            // Init for `Continue Listening` (AppView::Home)
-            let ids_cnt_list = self._ids_cnt_list.clone();
-            let selected_cnt_list = self.list_state_cnt_list.selected();
+                // Init for `SettingsLibrary`
+                let selected_settings_library = self.list_state_settings_library.selected();
 
-            // Init for `Library`
-            let ids_library = self.ids_library.clone();
-            let selected_library = self.list_state_library.selected();
+                // init for start_vlc
+                let start_vlc_program = self.start_vlc_program.clone();
+                let is_cvlc_term = self.is_cvlc_term.clone();
 
-            // Init for `Search Book`
-            let ids_search_book = self.ids_search_book.clone();
-            let selected_search_book = self.list_state_search_results.selected();
+                // Init message
+                let message = "Loading the media...";
 
-            // Init for `PodcastEpisode`
-            if self.is_podcast {
-                if let Some(index) = selected_library {
-                    if let Some(_id_pod) = ids_library.get(index) {
-                        self.ids_pod_ep = self.all_ids_pod_ep[index].clone();
-                    }}
-                if let Some(index) = selected_search_book {
-                    // ids_library_pod_search because we need the pod id and he is given by
-                    // this variable
-                    if let Some(_id_pod) = self.ids_library_pod_search.get(index) {
-                        //    println!("{:?}", id_pod);
-                        self.ids_pod_ep_search = self.all_ids_pod_ep_search[index].clone();
-                        //   println!("{:?}", all_ids_pod_ep_search_clone[index]);
-                    }}
-            }
-            // Init for `SettingsAccount`
-            let selected_account = self.list_state_settings_account.selected();
+                // Now, spawn the async task based on the current view state
+                match self.view_state {
+                    AppView::Home => {
+                        if self.is_podcast {
+                            // init some variables
+                            let _selected_pod_ep = self.list_state_pod_ep.selected();
+                            let ids_ep_cnt_list = self.ids_ep_cnt_list.clone();
 
-            // Init for `SettingsLibrary`
-            let selected_settings_library = self.list_state_settings_library.selected();
+                            tokio::spawn(async move {
+                                // close vlc
+                                let _ = quit_vlc(address_player.as_str(), port.as_str());
 
-            // init for start_vlc
-            let start_vlc_program = self.start_vlc_program.clone();
-            let is_cvlc_term = self.is_cvlc_term.clone();
+                                // pkill vlc
+                                pkill_vlc();
 
-            // Init message 
-            let message = "Loading the media...";
+                                // before open a new session, wait to close and sync previous
+                                // session
+                                wait_prev_session_finished(username.clone());
 
-            // Now, spawn the async task based on the current view state
-            match self.view_state {
-                AppView::Home => {
-                    if self.is_podcast {
-                        // init some variables
-                        let _selected_pod_ep = self.list_state_pod_ep.selected();
-                        let ids_ep_cnt_list = self.ids_ep_cnt_list.clone();
+                                // pop message
+                                let mut stdout = stdout();
+                                let _ = pop_message(&mut stdout, 3, message);
 
-                        tokio::spawn(async move {
-                            // close vlc 
-                            let _ = quit_vlc(address_player.as_str(), port.as_str());
+                                // in case where the app has been disgrafully closed (crash, kill)
+                                // the last listening session is closed when app is restarted
+                                let _ = sync_session_from_database(
+                                    token.clone(),
+                                    server_address.clone(),
+                                    username.clone(),
+                                    false,
+                                    "l",
+                                    address_player.clone(),
+                                    port.clone(),
+                                )
+                                .await;
 
-                            // pkill vlc
-                            pkill_vlc();
+                                // start the track
+                                handle_l_pod_home(
+                                    token.as_ref(),
+                                    &ids_cnt_list,
+                                    selected_cnt_list,
+                                    port,
+                                    address_player,
+                                    ids_ep_cnt_list,
+                                    server_address,
+                                    start_vlc_program,
+                                    is_cvlc_term,
+                                    username,
+                                )
+                                .await;
+                            });
+                        } else {
+                            tokio::spawn(async move {
+                                // close vlc
+                                let _ = quit_vlc(address_player.as_str(), port.as_str());
 
-                            // before open a new session, wait to close and sync previous
-                            // session
-                            let _ = wait_prev_session_finished(username.clone()); 
+                                // pkill vlc
+                                pkill_vlc();
 
-                            // pop message
-                            let mut stdout = stdout();
-                            let _ = pop_message(&mut stdout, 3, message);
+                                // before open a new session, wait to close and sync previous
+                                // session
+                                wait_prev_session_finished(username.clone());
 
-                            // in case where the app has been disgrafully closed (crash, kill)
-                            // the last listening session is closed when app is restarted
-                            let _ = sync_session_from_database(
-                                token.clone(), 
-                                server_address.clone(), 
-                                username.clone(), 
-                                false, 
-                                "l", 
-                                address_player.clone(), 
-                                port.clone()).await;
+                                // pop message
+                                let mut stdout = stdout();
+                                let _ = pop_message(&mut stdout, 3, message);
 
-                            // start the track
-                            handle_l_pod_home(
-                                token.as_ref(), 
-                                &ids_cnt_list, 
-                                selected_cnt_list, 
-                                port, 
-                                address_player,
-                                ids_ep_cnt_list, 
-                                server_address,
-                                start_vlc_program,
-                                is_cvlc_term,
-                                username,
-                            ).await;
-                        });
-                    } else {
+                                // in case where the app has been disgrafully closed (crash, kill)
+                                // the last listening session is closed when app is restarted
+                                let _ = sync_session_from_database(
+                                    token.clone(),
+                                    server_address.clone(),
+                                    username.clone(),
+                                    false,
+                                    "l",
+                                    address_player.clone(),
+                                    port.clone(),
+                                )
+                                .await;
 
-                        tokio::spawn(async move {
-
-                            // close vlc 
-                            let _ = quit_vlc(address_player.as_str(), port.as_str());
-
-                            // pkill vlc
-                            pkill_vlc();
-
-                            // before open a new session, wait to close and sync previous
-                            // session
-                            let _ = wait_prev_session_finished(username.clone()); 
-
-                            // pop message
-                            let mut stdout = stdout();
-                            let _ = pop_message(&mut stdout, 3, message);
-
-                            // in case where the app has been disgrafully closed (crash, kill)
-                            // the last listening session is closed when app is restarted
-                            let _ = sync_session_from_database(
-                                token.clone(), 
-                                server_address.clone(), 
-                                username.clone(), 
-                                false, 
-                                "l", 
-                                address_player.clone(), 
-                                port.clone()).await;
-
-                            // start the track
-                            handle_l_book(
-                                token.as_ref(), 
-                                ids_cnt_list, 
-                                selected_cnt_list, 
-                                port, 
-                                address_player,
-                                server_address, 
-                                start_vlc_program,
-                                is_cvlc_term, 
-                                username,
-                            ).await;
-                        });
-
-                    }}
-                AppView::Settings => {
-                    match self.list_state_settings.selected() {
+                                // start the track
+                                handle_l_book(
+                                    token.as_ref(),
+                                    ids_cnt_list,
+                                    selected_cnt_list,
+                                    port,
+                                    address_player,
+                                    server_address,
+                                    start_vlc_program,
+                                    is_cvlc_term,
+                                    username,
+                                )
+                                .await;
+                            });
+                        }
+                    }
+                    AppView::Settings => match self.list_state_settings.selected() {
                         Some(0) => self.view_state = AppView::SettingsAccount,
                         Some(1) => self.view_state = AppView::SettingsLibrary,
                         _ => {}
+                    },
+                    AppView::SettingsAccount => {
+                        if let Some(index) = selected_account {
+                            let usr_to_delete = &self.all_usernames[index];
+                            let _ = delete_user(usr_to_delete.as_str());
+                        }
                     }
-                }
-                AppView::SettingsAccount => {
-                    if let Some(index) = selected_account {
-                        let usr_to_delete = &self.all_usernames[index];
-                        let _ = delete_user(usr_to_delete.as_str());
+                    AppView::SettingsLibrary => {
+                        if let Some(index) = selected_settings_library {
+                            let new_selected_lib = &self.libraries_ids[index];
+                            let _ = update_id_selected_lib(new_selected_lib, &self.username);
+                        }
                     }
-                }
-                AppView::SettingsLibrary => {
-                    if let Some(index) = selected_settings_library {
-                        let new_selected_lib = &self.libraries_ids[index];
-                        let _ = update_id_selected_lib(&new_selected_lib, &self.username);
-                    }
-                }
-                AppView::SettingsAbout => {
-                }
-                AppView::SettingsUpdateUninstall => {
-                }
-                AppView::Library => {
-                    if self.is_podcast {
-                        if let Some(index) = selected_library {
-                            self.titles_pod_ep = self.all_titles_pod_ep[index].clone();
-                            self.subtitles_pod_ep = self.all_subtitles_pod_ep[index].clone();
-                            self.seasons_pod_ep = self.all_seasons_pod_ep[index].clone();
-                            self.episodes_pod_ep = self.all_episodes_pod_ep[index].clone();
-                            self.authors_pod_ep = self.all_authors_pod_ep[index].clone();
-                            self.descs_pod_ep = self.all_descs_pod_ep[index].clone();
-                            self.titles_pod = self.all_titles_pod[index].clone();
-                            self.durations_pod_ep = self.all_durations_pod_ep[index].clone();
-                            self.list_state_pod_ep.select(Some(0));
-                            self.view_state = AppView::PodcastEpisode;
-                        }} else {
-
+                    AppView::SettingsAbout => {}
+                    AppView::SettingsUpdateUninstall => {}
+                    AppView::Library => {
+                        if self.is_podcast {
+                            if let Some(index) = selected_library {
+                                self.titles_pod_ep = self.all_titles_pod_ep[index].clone();
+                                self.subtitles_pod_ep = self.all_subtitles_pod_ep[index].clone();
+                                self.seasons_pod_ep = self.all_seasons_pod_ep[index].clone();
+                                self.episodes_pod_ep = self.all_episodes_pod_ep[index].clone();
+                                self.authors_pod_ep = self.all_authors_pod_ep[index].clone();
+                                self.descs_pod_ep = self.all_descs_pod_ep[index].clone();
+                                self.titles_pod = self.all_titles_pod[index].clone();
+                                self.durations_pod_ep = self.all_durations_pod_ep[index].clone();
+                                self.list_state_pod_ep.select(Some(0));
+                                self.view_state = AppView::PodcastEpisode;
+                            }
+                        } else {
                             tokio::spawn(async move {
-                                // close vlc 
+                                // close vlc
                                 let _ = quit_vlc(address_player.as_str(), port.as_str());
 
                                 // pkill vlc
@@ -952,7 +1018,7 @@ pub fn handle_key(&mut self, key: KeyEvent) {
 
                                 // before open a new session, wait to close and sync previous
                                 // session
-                                let _ = wait_prev_session_finished(username.clone()); 
+                                wait_prev_session_finished(username.clone());
 
                                 // pop message
                                 let mut stdout = stdout();
@@ -961,47 +1027,57 @@ pub fn handle_key(&mut self, key: KeyEvent) {
                                 // in case where the app has been disgrafully closed (crash, kill)
                                 // the last listening session is closed when app is restarted
                                 let _ = sync_session_from_database(
-                                    token.clone(), 
-                                    server_address.clone(), 
-                                    username.clone(), 
-                                    false, 
-                                    "l", 
-                                    address_player.clone(), 
-                                    port.clone()).await;
+                                    token.clone(),
+                                    server_address.clone(),
+                                    username.clone(),
+                                    false,
+                                    "l",
+                                    address_player.clone(),
+                                    port.clone(),
+                                )
+                                .await;
 
                                 // start the track
                                 handle_l_book(
-                                    token.as_ref(), 
-                                    ids_library, 
-                                    selected_library, 
-                                    port, 
+                                    token.as_ref(),
+                                    ids_library,
+                                    selected_library,
+                                    port,
                                     address_player,
-                                    server_address, 
+                                    server_address,
                                     start_vlc_program,
-                                    is_cvlc_term, 
+                                    is_cvlc_term,
                                     username,
-                                ).await;
+                                )
+                                .await;
                             });
                         }
-                }
-                AppView::SearchBook => {
-                    if self.is_podcast {
-                        self.is_from_search_pod = true;
-                        if let Some(index) = selected_search_book {
-                            self.titles_pod_ep_search = self.all_titles_pod_ep_search[index].clone();
-                            self.subtitles_pod_ep_search = self.all_subtitles_pod_ep_search[index].clone();
-                            self.seasons_pod_ep_search = self.all_seasons_pod_ep_search[index].clone();
-                            self.episodes_pod_ep_search = self.all_episodes_pod_ep_search[index].clone();
-                            self.authors_pod_ep_search = self.all_authors_pod_ep_search[index].clone();
-                            self.descs_pod_ep_search = self.all_descs_pod_ep_search[index].clone();
-                            self.titles_pod_search = self.all_titles_pod_search[index].clone();
-                            self.durations_pod_ep_search = self.all_durations_pod_ep_search[index].clone();
-                            self.list_state_pod_ep.select(Some(0));
-                            self.view_state = AppView::PodcastEpisode;
-                        }} else {   
-
+                    }
+                    AppView::SearchBook => {
+                        if self.is_podcast {
+                            self.is_from_search_pod = true;
+                            if let Some(index) = selected_search_book {
+                                self.titles_pod_ep_search =
+                                    self.all_titles_pod_ep_search[index].clone();
+                                self.subtitles_pod_ep_search =
+                                    self.all_subtitles_pod_ep_search[index].clone();
+                                self.seasons_pod_ep_search =
+                                    self.all_seasons_pod_ep_search[index].clone();
+                                self.episodes_pod_ep_search =
+                                    self.all_episodes_pod_ep_search[index].clone();
+                                self.authors_pod_ep_search =
+                                    self.all_authors_pod_ep_search[index].clone();
+                                self.descs_pod_ep_search =
+                                    self.all_descs_pod_ep_search[index].clone();
+                                self.titles_pod_search = self.all_titles_pod_search[index].clone();
+                                self.durations_pod_ep_search =
+                                    self.all_durations_pod_ep_search[index].clone();
+                                self.list_state_pod_ep.select(Some(0));
+                                self.view_state = AppView::PodcastEpisode;
+                            }
+                        } else {
                             tokio::spawn(async move {
-                                // close vlc 
+                                // close vlc
                                 let _ = quit_vlc(address_player.as_str(), port.as_str());
 
                                 // pkill vlc
@@ -1009,7 +1085,7 @@ pub fn handle_key(&mut self, key: KeyEvent) {
 
                                 // before open a new session, wait to close and sync previous
                                 // session
-                                let _ = wait_prev_session_finished(username.clone()); 
+                                wait_prev_session_finished(username.clone());
 
                                 // pop message
                                 let mut stdout = stdout();
@@ -1018,280 +1094,311 @@ pub fn handle_key(&mut self, key: KeyEvent) {
                                 // in case where the app has been disgrafully closed (crash, kill)
                                 // the last listening session is closed when app is restarted
                                 let _ = sync_session_from_database(
-                                    token.clone(), 
-                                    server_address.clone(), 
-                                    username.clone(), 
-                                    false, 
-                                    "l", 
-                                    address_player.clone(), 
-                                    port.clone()).await;
+                                    token.clone(),
+                                    server_address.clone(),
+                                    username.clone(),
+                                    false,
+                                    "l",
+                                    address_player.clone(),
+                                    port.clone(),
+                                )
+                                .await;
 
                                 // start the track
                                 handle_l_book(
-                                    token.as_ref(), 
-                                    ids_search_book, 
-                                    selected_search_book, 
-                                    port, 
+                                    token.as_ref(),
+                                    ids_search_book,
+                                    selected_search_book,
+                                    port,
                                     address_player,
-                                    server_address, 
+                                    server_address,
                                     start_vlc_program,
-                                    is_cvlc_term, 
+                                    is_cvlc_term,
                                     username,
-                                ).await;
+                                )
+                                .await;
                             });
-
                         }
-                }
-                AppView::PodcastEpisode => {
-                    if self.is_from_search_pod {
-                        // we need the index of selected_search_book to feet after with
-                        // ids_library_pod_search
-                        if let Some(index) = selected_search_book {
-                            // ids_library_pod_search because we need the pod id and he is given by
-                            // this variable
-                            if let Some(id_pod) = self.ids_library_pod_search.get(index) {
-                                //    println!("{:?}", id_pod);
-                                let all_ids_pod_ep_search_clone = self.all_ids_pod_ep_search.clone();
-                                //   println!("{:?}", all_ids_pod_ep_search_clone[index]);
-                                let id_pod_clone = id_pod.clone();
-                                let selected_pod_ep = self.list_state_pod_ep.selected();
+                    }
+                    AppView::PodcastEpisode => {
+                        if self.is_from_search_pod {
+                            // we need the index of selected_search_book to feet after with
+                            // ids_library_pod_search
+                            if let Some(index) = selected_search_book {
+                                // ids_library_pod_search because we need the pod id and he is given by
+                                // this variable
+                                if let Some(id_pod) = self.ids_library_pod_search.get(index) {
+                                    //    println!("{:?}", id_pod);
+                                    let all_ids_pod_ep_search_clone =
+                                        self.all_ids_pod_ep_search.clone();
+                                    //   println!("{:?}", all_ids_pod_ep_search_clone[index]);
+                                    let id_pod_clone = id_pod.clone();
+                                    let selected_pod_ep = self.list_state_pod_ep.selected();
 
-                                tokio::spawn(async move {
-                                    // close vlc 
-                                    let _ = quit_vlc(address_player.as_str(), port.as_str());
+                                    tokio::spawn(async move {
+                                        // close vlc
+                                        let _ = quit_vlc(address_player.as_str(), port.as_str());
 
-                                    // pkill vlc
-                                    pkill_vlc();
+                                        // pkill vlc
+                                        pkill_vlc();
 
-                                    // before open a new session, wait to close and sync previous
-                                    // session
-                                    let _ = wait_prev_session_finished(username.clone()); 
+                                        // before open a new session, wait to close and sync previous
+                                        // session
+                                        wait_prev_session_finished(username.clone());
 
-                                    // pop message
-                                    let mut stdout = stdout();
-                                    let _ = pop_message(&mut stdout, 3, message);
+                                        // pop message
+                                        let mut stdout = stdout();
+                                        let _ = pop_message(&mut stdout, 3, message);
 
-                                    // in case where the app has been disgrafully closed (crash, kill)
-                                    // the last listening session is closed when app is restarted
-                                    let _ = sync_session_from_database(
-                                        token.clone(), 
-                                        server_address.clone(), 
-                                        username.clone(), 
-                                        false, 
-                                        "l", 
-                                        address_player.clone(), 
-                                        port.clone()).await;
+                                        // in case where the app has been disgrafully closed (crash, kill)
+                                        // the last listening session is closed when app is restarted
+                                        let _ = sync_session_from_database(
+                                            token.clone(),
+                                            server_address.clone(),
+                                            username.clone(),
+                                            false,
+                                            "l",
+                                            address_player.clone(),
+                                            port.clone(),
+                                        )
+                                        .await;
 
-                                    // start the track
-                                    handle_l_pod(
-                                        token.as_ref(), 
-                                        &all_ids_pod_ep_search_clone[index], 
-                                        selected_pod_ep, 
-                                        port, 
-                                        address_player,
-                                        id_pod_clone.as_str(), 
-                                        server_address, 
-                                        start_vlc_program,
-                                        is_cvlc_term, 
-                                        username,
-                                    ).await;
-                                });
+                                        // start the track
+                                        handle_l_pod(
+                                            token.as_ref(),
+                                            &all_ids_pod_ep_search_clone[index],
+                                            selected_pod_ep,
+                                            port,
+                                            address_player,
+                                            id_pod_clone.as_str(),
+                                            server_address,
+                                            start_vlc_program,
+                                            is_cvlc_term,
+                                            username,
+                                        )
+                                        .await;
+                                    });
+                                }
+                            }
+                        } else {
+                            // selected_livrary ids_library because we need the pod id and he is given by
+                            // these variables
+                            // we also need the index of selected library to feet after with
+                            // ids_library
+                            if let Some(index) = selected_library {
+                                if let Some(id_pod) = ids_library.get(index) {
+                                    let all_ids_pod_ep_clone = self.all_ids_pod_ep.clone();
+                                    self.ids_pod_ep = all_ids_pod_ep_clone[index].clone();
+                                    let id_pod_clone = id_pod.clone();
+                                    let selected_pod_ep = self.list_state_pod_ep.selected();
+                                    tokio::spawn(async move {
+                                        // close vlc
+                                        let _ = quit_vlc(address_player.as_str(), port.as_str());
+
+                                        // pkill vlc
+                                        pkill_vlc();
+
+                                        // before open a new session, wait to close and sync previous
+                                        // session
+                                        wait_prev_session_finished(username.clone());
+
+                                        // pop message
+                                        let mut stdout = stdout();
+                                        let _ = pop_message(&mut stdout, 3, message);
+
+                                        // in case where the app has been disgrafully closed (crash, kill)
+                                        // the last listening session is closed when app is restarted
+                                        let _ = sync_session_from_database(
+                                            token.clone(),
+                                            server_address.clone(),
+                                            username.clone(),
+                                            false,
+                                            "l",
+                                            address_player.clone(),
+                                            port.clone(),
+                                        )
+                                        .await;
+
+                                        // start the track
+                                        handle_l_pod(
+                                            token.as_ref(),
+                                            &all_ids_pod_ep_clone[index],
+                                            selected_pod_ep,
+                                            port,
+                                            address_player,
+                                            id_pod_clone.as_str(),
+                                            server_address,
+                                            start_vlc_program,
+                                            is_cvlc_term,
+                                            username,
+                                        )
+                                        .await;
+                                    });
+                                }
                             }
                         }
-                    } else {
-                        // selected_livrary ids_library because we need the pod id and he is given by
-                        // these variables
-                        // we also need the index of selected library to feet after with
-                        // ids_library
-                        if let Some(index) = selected_library {
-                            if let Some(id_pod) = ids_library.get(index) {
-                                let all_ids_pod_ep_clone = self.all_ids_pod_ep.clone();
-                                self.ids_pod_ep = all_ids_pod_ep_clone[index].clone();
-                                let id_pod_clone = id_pod.clone();
-                                let selected_pod_ep = self.list_state_pod_ep.selected();
-                                tokio::spawn(async move {
-                                    // close vlc 
-                                    let _ = quit_vlc(address_player.as_str(), port.as_str());
-
-                                    // pkill vlc
-                                    pkill_vlc();
-
-                                    // before open a new session, wait to close and sync previous
-                                    // session
-                                    let _ = wait_prev_session_finished(username.clone()); 
-
-                                    // pop message
-                                    let mut stdout = stdout();
-                                    let _ = pop_message(&mut stdout, 3, message);
-
-                                    // in case where the app has been disgrafully closed (crash, kill)
-                                    // the last listening session is closed when app is restarted
-                                    let _ = sync_session_from_database(
-                                        token.clone(), 
-                                        server_address.clone(), 
-                                        username.clone(), 
-                                        false, 
-                                        "l", 
-                                        address_player.clone(), 
-                                        port.clone()).await;
-
-                                    // start the track
-                                    handle_l_pod(
-                                        token.as_ref(), 
-                                        &all_ids_pod_ep_clone[index], 
-                                        selected_pod_ep, 
-                                        port, 
-                                        address_player,
-                                        id_pod_clone.as_str(), 
-                                        server_address, 
-                                        start_vlc_program,
-                                        is_cvlc_term, 
-                                        username,
-                                    ).await;
-                                });
-                            }
-                        }
-
                     }
                 }
             }
+            _ => {}
         }
-        _ => {}
     }
-}
 
+    /// Toggle between Home and Library views
+    fn toggle_view(&mut self) {
+        self.view_state = match self.view_state {
+            AppView::Home => AppView::Library,
+            AppView::Library => AppView::Home,
+            AppView::SearchBook => AppView::Home,
+            AppView::PodcastEpisode => AppView::Home,
+            AppView::Settings => AppView::Home,
+            AppView::SettingsAccount => AppView::Home,
+            AppView::SettingsLibrary => AppView::Home,
+            AppView::SettingsAbout => AppView::Home,
+            AppView::SettingsUpdateUninstall => AppView::Home,
+        };
+    }
 
-/// Toggle between Home and Library views
-fn toggle_view(&mut self) {
-    self.view_state = match self.view_state {
-        AppView::Home => AppView::Library,
-        AppView::Library => AppView::Home,
-        AppView::SearchBook => AppView::Home,
-        AppView::PodcastEpisode => AppView::Home,
-        AppView::Settings => AppView::Home,
-        AppView::SettingsAccount => AppView::Home,
-        AppView::SettingsLibrary => AppView::Home,
-        AppView::SettingsAbout => AppView::Home,
-        AppView::SettingsUpdateUninstall => AppView::Home,
-
-    };
-}
-
-/// Select functions that apply to both views
-/// all select functions are from ListState widget
-pub fn select_next(&mut self) {
-    match self.view_state {
-        AppView::Home => { if let Some(selected) = self.list_state_cnt_list.selected() {
-            if selected + 1  < self._ids_cnt_list.len() {
-                self.list_state_cnt_list.select_next();
-            } else {
-                self.list_state_cnt_list.select_first();
-            }}}
-        AppView::Library => { if let Some(selected) = self.list_state_library.selected() {
-            if selected + 1  < self.ids_library.len() {
-                self.list_state_library.select_next();
-            } else {
-                self.list_state_library.select_first();
-            }}}
-        AppView::SearchBook => { if let Some(selected) = self.list_state_search_results.selected() {
-            if selected + 1  < self.ids_search_book.len() {
-                self.list_state_search_results.select_next();
-            } else {
-                self.list_state_search_results.select_first();
-            }}}
-        AppView::PodcastEpisode => { if let Some(selected) = self.list_state_pod_ep.selected() {
-            if self.is_from_search_pod {
-                if selected + 1  < self.ids_pod_ep_search.len() {
-                    self.list_state_pod_ep.select_next();
-                } else {
-                    self.list_state_pod_ep.select_first();
+    /// Select functions that apply to both views
+    /// all select functions are from ListState widget
+    pub fn select_next(&mut self) {
+        match self.view_state {
+            AppView::Home => {
+                if let Some(selected) = self.list_state_cnt_list.selected() {
+                    if selected + 1 < self._ids_cnt_list.len() {
+                        self.list_state_cnt_list.select_next();
+                    } else {
+                        self.list_state_cnt_list.select_first();
+                    }
                 }
-            } else {
-                if selected + 1  < self.ids_pod_ep.len() {
-                    self.list_state_pod_ep.select_next();
+            }
+            AppView::Library => {
+                if let Some(selected) = self.list_state_library.selected() {
+                    if selected + 1 < self.ids_library.len() {
+                        self.list_state_library.select_next();
+                    } else {
+                        self.list_state_library.select_first();
+                    }
+                }
+            }
+            AppView::SearchBook => {
+                if let Some(selected) = self.list_state_search_results.selected() {
+                    if selected + 1 < self.ids_search_book.len() {
+                        self.list_state_search_results.select_next();
+                    } else {
+                        self.list_state_search_results.select_first();
+                    }
+                }
+            }
+            AppView::PodcastEpisode => {
+                if let Some(selected) = self.list_state_pod_ep.selected() {
+                    if self.is_from_search_pod {
+                        if selected + 1 < self.ids_pod_ep_search.len() {
+                            self.list_state_pod_ep.select_next();
+                        } else {
+                            self.list_state_pod_ep.select_first();
+                        }
+                    } else if selected + 1 < self.ids_pod_ep.len() {
+                        self.list_state_pod_ep.select_next();
+                    } else {
+                        self.list_state_pod_ep.select_first();
+                    }
+                }
+            }
+            AppView::Settings => {
+                if let Some(selected) = self.list_state_settings.selected() {
+                    if selected + 1 < self.settings.len() {
+                        self.list_state_settings.select_next();
+                    } else {
+                        self.list_state_settings.select_first();
+                    }
+                }
+            }
+            AppView::SettingsAccount => self.list_state_settings_account.select_next(),
+            AppView::SettingsLibrary => {
+                if let Some(selected) = self.list_state_settings_library.selected() {
+                    if selected + 1 < self.media_types.len() {
+                        self.list_state_settings_library.select_next();
+                    } else {
+                        self.list_state_settings_library.select_first();
+                    }
+                }
+            }
+            AppView::SettingsAbout => self.list_state_settings_about.select_next(),
+            AppView::SettingsUpdateUninstall => {
+                self.list_state_settings_update_uninstall.select_next()
+            }
+        }
+    }
+
+    pub fn select_previous(&mut self) {
+        match self.view_state {
+            AppView::Home => self.list_state_cnt_list.select_previous(),
+            AppView::Library => self.list_state_library.select_previous(),
+            AppView::SearchBook => self.list_state_search_results.select_previous(),
+            AppView::PodcastEpisode => self.list_state_pod_ep.select_previous(),
+            AppView::Settings => self.list_state_settings.select_previous(),
+            AppView::SettingsAccount => self.list_state_settings_account.select_previous(),
+            AppView::SettingsLibrary => self.list_state_settings_library.select_previous(),
+            AppView::SettingsAbout => self.list_state_settings_about.select_previous(),
+            AppView::SettingsUpdateUninstall => {
+                self.list_state_settings_update_uninstall.select_previous()
+            }
+        }
+    }
+
+    pub fn select_first(&mut self) {
+        match self.view_state {
+            AppView::Home => self.list_state_cnt_list.select_first(),
+            AppView::Library => self.list_state_library.select_first(),
+            AppView::SearchBook => self.list_state_search_results.select_first(),
+            AppView::PodcastEpisode => self.list_state_pod_ep.select_first(),
+            AppView::Settings => self.list_state_settings.select_first(),
+            AppView::SettingsAccount => self.list_state_settings_account.select_first(),
+            AppView::SettingsLibrary => self.list_state_settings_library.select_first(),
+            AppView::SettingsAbout => self.list_state_settings_about.select_first(),
+            AppView::SettingsUpdateUninstall => {
+                self.list_state_settings_update_uninstall.select_first()
+            }
+        }
+    }
+
+    pub fn select_last(&mut self) {
+        match self.view_state {
+            AppView::Home => {
+                let last_index = self._ids_cnt_list.len() - 1;
+                self.list_state_cnt_list.select(Some(last_index));
+            }
+            AppView::Library => {
+                let last_index = self.ids_library.len() - 1;
+                self.list_state_library.select(Some(last_index));
+            }
+            AppView::SearchBook => {
+                let last_index = self.ids_search_book.len() - 1;
+                self.list_state_search_results.select(Some(last_index));
+            }
+            AppView::PodcastEpisode => {
+                if self.is_from_search_pod {
+                    let last_index = self.ids_pod_ep_search.len() - 1;
+                    self.list_state_pod_ep.select(Some(last_index));
                 } else {
-                    self.list_state_pod_ep.select_first();
-                }}}}
-        AppView::Settings => { if let Some(selected) = self.list_state_settings.selected() {
-            if selected + 1  < self.settings.len() {
-                self.list_state_settings.select_next();
-            } else {
-                self.list_state_settings.select_first();
-            }}}
-        AppView::SettingsAccount => self.list_state_settings_account.select_next(),
-        AppView::SettingsLibrary => { if let Some(selected) = self.list_state_settings_library.selected() {
-            if selected + 1  < self.media_types.len() {
-                self.list_state_settings_library.select_next();
-            } else {
-                self.list_state_settings_library.select_first();
-            }}}
-        AppView::SettingsAbout => self.list_state_settings_about.select_next(),
-        AppView::SettingsUpdateUninstall => self.list_state_settings_update_uninstall.select_next(),
+                    let last_index = self.ids_pod_ep.len() - 1;
+                    self.list_state_pod_ep.select(Some(last_index));
+                }
+            }
+            AppView::Settings => {
+                let last_index = self.settings.len() - 1;
+                self.list_state_settings.select(Some(last_index));
+            }
+            AppView::SettingsAccount => self.list_state_settings_account.select_last(),
+            AppView::SettingsLibrary => {
+                let last_index = self.media_types.len() - 1;
+                self.list_state_settings_library.select(Some(last_index));
+            }
+            AppView::SettingsAbout => self.list_state_settings_about.select_last(),
+            AppView::SettingsUpdateUninstall => {
+                self.list_state_settings_update_uninstall.select_last()
+            }
+        }
     }
-}
-
-pub fn select_previous(&mut self) {
-    match self.view_state {
-        AppView::Home => self.list_state_cnt_list.select_previous(),
-        AppView::Library => self.list_state_library.select_previous(),
-        AppView::SearchBook => self.list_state_search_results.select_previous(),
-        AppView::PodcastEpisode => self.list_state_pod_ep.select_previous(),
-        AppView::Settings => self.list_state_settings.select_previous(),
-        AppView::SettingsAccount => self.list_state_settings_account.select_previous(),
-        AppView::SettingsLibrary => self.list_state_settings_library.select_previous(),
-        AppView::SettingsAbout => self.list_state_settings_about.select_previous(),
-        AppView::SettingsUpdateUninstall => self.list_state_settings_update_uninstall.select_previous(),
-    }
-}
-
-pub fn select_first(&mut self) {
-    match self.view_state {
-        AppView::Home => self.list_state_cnt_list.select_first(),
-        AppView::Library => self.list_state_library.select_first(),
-        AppView::SearchBook => self.list_state_search_results.select_first(),
-        AppView::PodcastEpisode => self.list_state_pod_ep.select_first(),
-        AppView::Settings => self.list_state_settings.select_first(),
-        AppView::SettingsAccount => self.list_state_settings_account.select_first(),
-        AppView::SettingsLibrary => self.list_state_settings_library.select_first(),
-        AppView::SettingsAbout => self.list_state_settings_about.select_first(),
-        AppView::SettingsUpdateUninstall => self.list_state_settings_update_uninstall.select_first(),
-    }
-}
-
-pub fn select_last(&mut self) {
-    match self.view_state {
-        AppView::Home => {
-            let last_index = self._ids_cnt_list.len() - 1;
-            self.list_state_cnt_list.select(Some(last_index));
-        }            
-        AppView::Library => {
-            let last_index = self.ids_library.len() - 1;
-            self.list_state_library.select(Some(last_index));
-        }            
-        AppView::SearchBook => {
-            let last_index = self.ids_search_book.len() - 1;
-            self.list_state_search_results.select(Some(last_index));
-        }            
-        AppView::PodcastEpisode => {
-            if self.is_from_search_pod {
-                let last_index = self.ids_pod_ep_search.len() - 1;
-                self.list_state_pod_ep.select(Some(last_index));
-            } else {
-                let last_index = self.ids_pod_ep.len() - 1;
-                self.list_state_pod_ep.select(Some(last_index));
-            }}            
-        AppView::Settings => {
-            let last_index = self.settings.len() - 1;
-            self.list_state_settings.select(Some(last_index));
-        }            
-        AppView::SettingsAccount => self.list_state_settings_account.select_last(),
-        AppView::SettingsLibrary => {
-            let last_index = self.media_types.len() - 1;
-            self.list_state_settings_library.select(Some(last_index));
-        }            
-        AppView::SettingsAbout => self.list_state_settings_about.select_last(),
-        AppView::SettingsUpdateUninstall => self.list_state_settings_update_uninstall.select_last(),
-    }
-}
-
 }

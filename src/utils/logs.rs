@@ -1,15 +1,14 @@
-use log::LevelFilter;
-use fern::Dispatch;
 use chrono::Local;
-use std::fs::OpenOptions;
+use fern::Dispatch;
+use log::LevelFilter;
 use std::env;
+use std::fs::OpenOptions;
 use std::path::PathBuf;
 
 pub fn setup_logs() -> Result<(), fern::InitError> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
-        .map(PathBuf::from) 
-        .unwrap_or_else(|_| { 
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
             let mut path = dirs::home_dir().expect("Unable to find the user's home directory");
 
             if cfg!(target_os = "macos") {
@@ -26,7 +25,6 @@ pub fn setup_logs() -> Result<(), fern::InitError> {
     // Create or append into the file
     let log_file = OpenOptions::new()
         .create(true)
-        .write(true)
         .append(true)
         .open(log_path) // path and name
         .unwrap();
@@ -34,15 +32,15 @@ pub fn setup_logs() -> Result<(), fern::InitError> {
     Dispatch::new()
         .format(|out, message, record| {
             out.finish(format_args!(
-                    "{} [{}] - {}",
-                    Local::now().format("%Y-%m-%d %H:%M:%S%.3f"),
-                    record.level(),
-                    message
+                "{} [{}] - {}",
+                Local::now().format("%Y-%m-%d %H:%M:%S%.3f"),
+                record.level(),
+                message
             ))
         })
-    .level(LevelFilter::Info) 
-        .chain(log_file) // redirect logs to the file 
-        .apply()?; 
+        .level(LevelFilter::Info)
+        .chain(log_file) // redirect logs to the file
+        .apply()?;
 
     Ok(())
 }

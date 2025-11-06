@@ -1,10 +1,9 @@
-use reqwest::Client;
-use serde_json::Value;
+use color_eyre::eyre::{Report, Result};
 use reqwest::header::AUTHORIZATION;
-use color_eyre::eyre::{Result, Report};
+use reqwest::Client;
 use serde::Deserialize;
 use serde::Serialize;
-
+use serde_json::Value;
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,11 +26,14 @@ pub struct Root {
     pub finished_at: Value,
 }
 
+// get progress for a book
 /// This endpoint retrieves your media progress that is associated with the given library item ID or podcast episode ID.
 /// https://api.audiobookshelf.org/#get-a-media-progress
-
-// get progress for a book
-pub async fn get_book_progress(token: &str, book_id: &String, server_address: String) -> Result<Root> {
+pub async fn get_book_progress(
+    token: &str,
+    book_id: &String,
+    server_address: String,
+) -> Result<Root> {
     let client = Client::new();
     let url = format!("{}/api/me/progress/{}", server_address, book_id);
 
@@ -44,9 +46,8 @@ pub async fn get_book_progress(token: &str, book_id: &String, server_address: St
 
     // Check response status
     if !response.status().is_success() {
-        return Err(Report::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    "Failed to fetch data from the API",
+        return Err(Report::new(std::io::Error::other(
+            "Failed to fetch data from the API",
         )));
     }
 
@@ -54,4 +55,3 @@ pub async fn get_book_progress(token: &str, book_id: &String, server_address: St
     let book_progress: Root = response.json().await?;
     Ok(book_progress)
 }
-

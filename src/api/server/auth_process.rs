@@ -1,13 +1,12 @@
-use reqwest::Client;
-use serde::{Deserialize, Serialize};
-use color_eyre::eyre::{Result, Report};
-use crate::db::crud::*;
-use crate::db::database_struct::User;
 use crate::api::libraries::get_all_libraries::*;
 use crate::api::utils::collect_get_all_libraries::*;
+use crate::db::crud::*;
+use crate::db::database_struct::User;
 use crate::utils::encrypt_token::*;
+use color_eyre::eyre::{Report, Result};
 use log::info;
-
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
 
 #[derive(Serialize)]
 struct LoginRequest {
@@ -27,7 +26,6 @@ struct UserInfo {
 
 /// Login
 /// https://api.audiobookshelf.org/#server
-
 /// The login function takes a username, password, url ans  makes a POST request and returns a token.
 /// After, some data are fetched with this token and written in database
 pub async fn auth_process(username: &str, password: &str, server_address: &str) -> Result<()> {
@@ -52,7 +50,11 @@ pub async fn auth_process(username: &str, password: &str, server_address: &str) 
     if response.status().is_success() {
         let login_response: LoginResponse = response.json().await?;
 
-        let all_libraries = get_all_libraries(login_response.user.token.as_str(), server_address.to_string()).await?;
+        let all_libraries = get_all_libraries(
+            login_response.user.token.as_str(),
+            server_address.to_string(),
+        )
+        .await?;
         let library_names = collect_library_names(&all_libraries).await;
         let _media_types = collect_media_types(&all_libraries).await;
         let library_ids = collect_library_ids(&all_libraries).await;
@@ -75,31 +77,28 @@ pub async fn auth_process(username: &str, password: &str, server_address: &str) 
         let is_vlc_running = "0".to_string();
         let is_vlc_launched_first_time = "1".to_string();
 
-
-        // Writting in database : 
+        // Writting in database :
 
         // init a new user
-        let users = vec![
-            User {
-                server_address: server_address.to_string(),
-                username: username.to_string(),
-                token: token_encrypted,
-                is_default_usr: true,
-                name_selected_lib: library_names[0].clone(), // by default we take the first library
-                id_selected_lib: library_ids[0].clone(),
-                is_loop_break: is_loop_break,
-                is_vlc_launched_first_time: is_vlc_launched_first_time,
-                speed_rate: 1.0,
-                is_vlc_running: is_vlc_running,
-                is_show_key_bindings: "1".to_string()
-            }
-        ];
+        let users = vec![User {
+            server_address: server_address.to_string(),
+            username: username.to_string(),
+            token: token_encrypted,
+            is_default_usr: true,
+            name_selected_lib: library_names[0].clone(), // by default we take the first library
+            id_selected_lib: library_ids[0].clone(),
+            is_loop_break,
+            is_vlc_launched_first_time,
+            speed_rate: 1.0,
+            is_vlc_running,
+            is_show_key_bindings: "1".to_string(),
+        }];
 
         // insert the new user in database
         let _ = db_insert_usr(&users);
 
-        Ok(()) 
+        Ok(())
     } else {
-        Err(Report::new(std::io::Error::new(std::io::ErrorKind::Other, "Login failed"))) 
+        Err(Report::new(std::io::Error::other("Login failed")))
     }
 }

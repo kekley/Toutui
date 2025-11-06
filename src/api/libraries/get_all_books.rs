@@ -1,9 +1,9 @@
-use reqwest::Client;
-use serde_json::Value;
+use color_eyre::eyre::{Report, Result};
 use reqwest::header::AUTHORIZATION;
-use color_eyre::eyre::{Result, Report};
+use reqwest::Client;
 use serde::Deserialize;
 use serde::Serialize;
+use serde_json::Value;
 
 /// Get all books or podcasts from a library
 /// https://api.audiobookshelf.org/#get-a-library-39-s-items
@@ -93,10 +93,16 @@ pub struct CollapsedSeries {
 }
 
 // get all books or podcasts
-pub async fn get_all_books(token: &str, id_selected_lib: &String, server_address: String) -> Result<Root> {
+pub async fn get_all_books(
+    token: &str,
+    id_selected_lib: &String,
+    server_address: String,
+) -> Result<Root> {
     let client = Client::new();
-    let url = format!("{}/api/libraries/{}/items?limit=0", server_address, id_selected_lib);
-
+    let url = format!(
+        "{}/api/libraries/{}/items?limit=0",
+        server_address, id_selected_lib
+    );
 
     // Send GET request
     let response = client
@@ -107,9 +113,8 @@ pub async fn get_all_books(token: &str, id_selected_lib: &String, server_address
 
     // Check response status
     if !response.status().is_success() {
-        return Err(Report::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    "Failed to fetch data from the API",
+        return Err(Report::new(std::io::Error::other(
+            "Failed to fetch data from the API",
         )));
     }
 
@@ -118,4 +123,3 @@ pub async fn get_all_books(token: &str, id_selected_lib: &String, server_address
 
     Ok(library)
 }
-

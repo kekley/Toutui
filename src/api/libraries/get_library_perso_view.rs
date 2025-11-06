@@ -1,9 +1,9 @@
-use reqwest::Client;
-use serde_json::Value;
+use color_eyre::eyre::{Report, Result};
 use reqwest::header::AUTHORIZATION;
-use color_eyre::eyre::{Result, Report};
+use reqwest::Client;
 use serde::Deserialize;
 use serde::Serialize;
+use serde_json::Value;
 
 /// Get a PersonalizedView's Personalized View for book (allow to have continue linstening)
 /// https://api.audiobookshelf.org/#get-a-library-39-s-personalized-view
@@ -95,9 +95,16 @@ pub struct Book {
 }
 
 // filter only book continue to listening from personalized view
-pub async fn get_continue_listening(token: &str, server_address: String, id_selected_lib: &String) -> Result<Vec<Root>> {
+pub async fn get_continue_listening(
+    token: &str,
+    server_address: String,
+    id_selected_lib: &String,
+) -> Result<Vec<Root>> {
     let client = Client::new();
-    let url = format!("{}/api/libraries/{}/personalized", server_address, id_selected_lib);
+    let url = format!(
+        "{}/api/libraries/{}/personalized",
+        server_address, id_selected_lib
+    );
 
     // Send GET request
     let response = client
@@ -108,9 +115,8 @@ pub async fn get_continue_listening(token: &str, server_address: String, id_sele
 
     // Check response status
     if !response.status().is_success() {
-        return Err(Report::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    "Failed to fetch data from the API",
+        return Err(Report::new(std::io::Error::other(
+            "Failed to fetch data from the API",
         )));
     }
 
@@ -125,4 +131,3 @@ pub async fn get_continue_listening(token: &str, server_address: String, id_sele
 
     Ok(continue_listening)
 }
-

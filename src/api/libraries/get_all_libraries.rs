@@ -1,14 +1,12 @@
-use reqwest::Client;
-use serde_json::Value;
+use color_eyre::eyre::{Report, Result};
 use reqwest::header::AUTHORIZATION;
-use color_eyre::eyre::{Result, Report};
+use reqwest::Client;
 use serde::Deserialize;
 use serde::Serialize;
-
+use serde_json::Value;
 
 /// Get All Libraries (can be a podcast or book library (shelf))
 /// https://api.audiobookshelf.org/#get-all-libraries
-
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,9 +74,8 @@ pub async fn get_all_libraries(token: &str, server_address: String) -> Result<Ro
 
     // Check response status
     if !response.status().is_success() {
-        return Err(Report::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    "Failed to fetch data from the API",
+        return Err(Report::new(std::io::Error::other(
+            "Failed to fetch data from the API",
         )));
     }
 
