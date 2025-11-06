@@ -26,7 +26,7 @@ pub fn render_player(
     let text_area_x = (area.width.saturating_sub(text_area_width)) / 2; // Center the text
     let text_area = Rect::new(text_area_x, new_y, text_area_width, block_height);
 
-    let mut key_bindings = "".to_string();
+    let mut key_bindings = String::new();
     let is_show_key_bindings = get_is_show_key_bindings(username);
     if is_show_key_bindings == "1" {
         key_bindings = "Spc: pause/play | p/u: +/−10s | P/U: nxt/prev ch. | O/I: spd +/− | o/i: vol +/− | Y: quit".to_string();

@@ -1,17 +1,28 @@
-use rusqlite::{params, Connection, Result};
-use crate::db::database_struct::User;
 use crate::db::database_struct::ListeningSession;
 use crate::db::database_struct::Others;
+use crate::db::database_struct::User;
 use crate::utils::pop_up_message::*;
-use std::io::stdout;
-use log::{info, error};
+use log::{error, info};
+use rusqlite::{params, Connection, Result};
 use std::env;
+use std::io::stdout;
+use std::path::Path;
 use std::path::PathBuf;
 
+#[derive(Debug)]
+pub enum DBError {
+    DBCreationError(()),
+    DBOpeningError(()),
+}
+
+impl From<rusqlite::Error> for DBError {
+    fn from(value: rusqlite::Error) -> Self {
+        todo!()
+    }
+}
 
 // Update is_show_key_bindings
 pub fn update_is_show_key_bindings(value: &str, username: &str) -> Result<()> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -28,11 +39,9 @@ pub fn update_is_show_key_bindings(value: &str, username: &str) -> Result<()> {
 
     let db_path = config_home_path.join("toutui/db.sqlite3");
 
-
     let err_message = "Error connecting to the database.";
 
     if let Ok(conn) = Connection::open(db_path) {
-
         conn.execute(
             "UPDATE users SET is_show_key_bindings = ?1 WHERE username = ?2",
             params![value, username],
@@ -45,7 +54,6 @@ pub fn update_is_show_key_bindings(value: &str, username: &str) -> Result<()> {
 
     Ok(())
 }
-
 
 // get is_show_key_bindings
 pub fn get_is_show_key_bindings(username: &str) -> String {
@@ -70,7 +78,8 @@ pub fn get_is_show_key_bindings(username: &str) -> String {
         Err(_) => return String::from("Error: unable open database"),
     };
 
-    let mut stmt = match conn.prepare("SELECT is_show_key_bindings FROM users WHERE username = ?1") {
+    let mut stmt = match conn.prepare("SELECT is_show_key_bindings FROM users WHERE username = ?1")
+    {
         Ok(s) => s,
         Err(_) => return String::from("Error to prepare reqwest"),
     };
@@ -83,7 +92,6 @@ pub fn get_is_show_key_bindings(username: &str) -> String {
 
 // Update is_vlc_running
 pub fn update_is_vlc_running(value: &str, username: &str) -> Result<()> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -103,7 +111,6 @@ pub fn update_is_vlc_running(value: &str, username: &str) -> Result<()> {
     let err_message = "Error connecting to the database.";
 
     if let Ok(conn) = Connection::open(db_path) {
-
         conn.execute(
             "UPDATE users SET is_vlc_running = ?1 WHERE username = ?2",
             params![value, username],
@@ -116,7 +123,6 @@ pub fn update_is_vlc_running(value: &str, username: &str) -> Result<()> {
 
     Ok(())
 }
-
 
 // get is_vlc_running
 pub fn get_is_vlc_running(username: &str) -> String {
@@ -154,7 +160,6 @@ pub fn get_is_vlc_running(username: &str) -> String {
 
 // Update speed_rate
 pub fn update_speed_rate(username: &str, is_speed_rate_up: bool) -> Result<()> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -174,17 +179,16 @@ pub fn update_speed_rate(username: &str, is_speed_rate_up: bool) -> Result<()> {
     let err_message = "Error connecting to the database.";
 
     if let Ok(conn) = Connection::open(db_path) {
-
         if is_speed_rate_up {
-        conn.execute(
-            "UPDATE users SET speed_rate = speed_rate + 0.10 WHERE username = ?1",
-            params![username],
-        )?;
+            conn.execute(
+                "UPDATE users SET speed_rate = speed_rate + 0.10 WHERE username = ?1",
+                params![username],
+            )?;
         } else {
-        conn.execute(
-            "UPDATE users SET speed_rate = speed_rate - 0.10 WHERE username = ?1",
-            params![username],
-        )?;
+            conn.execute(
+                "UPDATE users SET speed_rate = speed_rate - 0.10 WHERE username = ?1",
+                params![username],
+            )?;
         }
     } else {
         let mut stdout = stdout();
@@ -194,7 +198,6 @@ pub fn update_speed_rate(username: &str, is_speed_rate_up: bool) -> Result<()> {
 
     Ok(())
 }
-
 
 // get speed_rate
 pub fn get_speed_rate(username: &str) -> String {
@@ -232,7 +235,6 @@ pub fn get_speed_rate(username: &str) -> String {
 
 // get listening_session
 pub fn get_listening_session() -> Result<Option<ListeningSession>> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -297,9 +299,7 @@ pub fn insert_listening_session(
     author: String,
     is_playback: bool,
     chapter: String,
-
 ) -> Result<()> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -336,7 +336,6 @@ pub fn insert_listening_session(
 
 // Update chapter (for `listening_session` table)
 pub fn update_chapter(value: &str, id_session: &str) -> Result<()> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -356,7 +355,6 @@ pub fn update_chapter(value: &str, id_session: &str) -> Result<()> {
     let err_message = "Error connecting to the database.";
 
     if let Ok(conn) = Connection::open(db_path) {
-
         conn.execute(
             "UPDATE listening_session SET chapter = ?1 WHERE id_session = ?2",
             params![value, id_session],
@@ -371,7 +369,6 @@ pub fn update_chapter(value: &str, id_session: &str) -> Result<()> {
 }
 // Update is_playback (for `listening_session` table)
 pub fn update_is_playback(value: &str, id_session: &str) -> Result<()> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -391,7 +388,6 @@ pub fn update_is_playback(value: &str, id_session: &str) -> Result<()> {
     let err_message = "Error connecting to the database.";
 
     if let Ok(conn) = Connection::open(db_path) {
-
         conn.execute(
             "UPDATE listening_session SET is_playback = ?1 WHERE id_session = ?2",
             params![value, id_session],
@@ -406,7 +402,6 @@ pub fn update_is_playback(value: &str, id_session: &str) -> Result<()> {
 }
 // Update current_time (for `listening_session` table)
 pub fn update_current_time(value: u32, id_session: &str) -> Result<()> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -426,7 +421,6 @@ pub fn update_current_time(value: u32, id_session: &str) -> Result<()> {
     let err_message = "Error connecting to the database.";
 
     if let Ok(conn) = Connection::open(db_path) {
-
         conn.execute(
             "UPDATE listening_session SET current_time_playback = ?1 WHERE id_session = ?2",
             params![value, id_session],
@@ -442,7 +436,6 @@ pub fn update_current_time(value: u32, id_session: &str) -> Result<()> {
 
 // Update elapsed_time (for `listening_session` table)
 pub fn update_elapsed_time(value: u32, id_session: &str) -> Result<()> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -462,7 +455,6 @@ pub fn update_elapsed_time(value: u32, id_session: &str) -> Result<()> {
     let err_message = "Error connecting to the database.";
 
     if let Ok(conn) = Connection::open(db_path) {
-
         conn.execute(
             "UPDATE listening_session SET elapsed_time = elapsed_time + ?1 WHERE id_session = ?2",
             params![value, id_session],
@@ -478,7 +470,6 @@ pub fn update_elapsed_time(value: u32, id_session: &str) -> Result<()> {
 
 // Update is_finished (for `listening_session` table)
 pub fn update_is_finished(value: &str, id_session: &str) -> Result<()> {
-    
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -498,7 +489,6 @@ pub fn update_is_finished(value: &str, id_session: &str) -> Result<()> {
     let err_message = "Error connecting to the database.";
 
     if let Ok(conn) = Connection::open(db_path) {
-
         conn.execute(
             "UPDATE listening_session SET is_finished = ?1 WHERE id_session = ?2",
             params![value, id_session],
@@ -514,7 +504,6 @@ pub fn update_is_finished(value: &str, id_session: &str) -> Result<()> {
 
 // Delete an user
 pub fn delete_user(username: &str) -> Result<()> {
-    
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -531,14 +520,14 @@ pub fn delete_user(username: &str) -> Result<()> {
 
     let db_path = config_home_path.join("toutui/db.sqlite3");
 
-    let message = format!("User '{}' deleted. Please restart the app to apply the changes.", &username);
+    let message = format!(
+        "User '{}' deleted. Please restart the app to apply the changes.",
+        &username
+    );
     let err_message = "Error connecting to the database.";
     if let Ok(conn) = Connection::open(db_path) {
-
-        let rows_deleted = conn.execute(
-            "DELETE FROM users WHERE username = ?1",
-            params![username],
-        )?;
+        let rows_deleted =
+            conn.execute("DELETE FROM users WHERE username = ?1", params![username])?;
 
         if rows_deleted > 0 {
             let mut stdout = stdout();
@@ -558,7 +547,6 @@ pub fn delete_user(username: &str) -> Result<()> {
 
 // Update is_loop_break
 pub fn update_is_loop_break(value: &str, username: &str) -> Result<()> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -578,7 +566,6 @@ pub fn update_is_loop_break(value: &str, username: &str) -> Result<()> {
     let err_message = "Error connecting to the database.";
 
     if let Ok(conn) = Connection::open(db_path) {
-
         conn.execute(
             "UPDATE users SET is_loop_break = ?1 WHERE username = ?2",
             params![value, username],
@@ -591,7 +578,6 @@ pub fn update_is_loop_break(value: &str, username: &str) -> Result<()> {
 
     Ok(())
 }
-
 
 // get is_loop_break
 pub fn get_is_loop_break(username: &str) -> String {
@@ -629,7 +615,6 @@ pub fn get_is_loop_break(username: &str) -> String {
 
 // Update is_vlv_launched_first_time
 pub fn update_is_vlc_launched_first_time(value: &str, username: &str) -> Result<()> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -649,7 +634,6 @@ pub fn update_is_vlc_launched_first_time(value: &str, username: &str) -> Result<
     let err_message = "Error connecting to the database.";
 
     if let Ok(conn) = Connection::open(db_path) {
-
         conn.execute(
             "UPDATE users SET is_vlc_launched_first_time = ?1 WHERE username = ?2",
             params![value, username],
@@ -685,10 +669,11 @@ pub fn get_is_vlc_launched_first_time(username: &str) -> String {
         Err(_) => return String::from("Error: unable open database"),
     };
 
-    let mut stmt = match conn.prepare("SELECT is_vlc_launched_first_time FROM users WHERE username = ?1") {
-        Ok(s) => s,
-        Err(_) => return String::from("Error to prepare reqwest"),
-    };
+    let mut stmt =
+        match conn.prepare("SELECT is_vlc_launched_first_time FROM users WHERE username = ?1") {
+            Ok(s) => s,
+            Err(_) => return String::from("Error to prepare reqwest"),
+        };
 
     match stmt.query_row(params![username], |row| row.get::<_, String>(0)) {
         Ok(id) => id,
@@ -697,7 +682,6 @@ pub fn get_is_vlc_launched_first_time(username: &str) -> String {
 }
 // Update id_selected_lib
 pub fn update_id_selected_lib(id_selected_lib: &str, username: &str) -> Result<()> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -717,7 +701,6 @@ pub fn update_id_selected_lib(id_selected_lib: &str, username: &str) -> Result<(
     let message = "The library has been updated. Please refresh the app to apply the changes.";
     let err_message = "Error connecting to the database.";
     if let Ok(conn) = Connection::open(db_path) {
-
         conn.execute(
             "UPDATE users SET id_selected_lib = ?1 WHERE username = ?2",
             params![id_selected_lib, username],
@@ -725,7 +708,6 @@ pub fn update_id_selected_lib(id_selected_lib: &str, username: &str) -> Result<(
         let mut stdout = stdout();
         let _ = pop_message(&mut stdout, 3, message);
         info!("[update_id_selected_lib] The library has been updated");
-
     } else {
         let mut stdout = stdout();
         let _ = pop_message(&mut stdout, 3, err_message);
@@ -735,7 +717,7 @@ pub fn update_id_selected_lib(id_selected_lib: &str, username: &str) -> Result<(
     Ok(())
 }
 
-// update default user 
+// update default user
 //pub fn update_default_user(conn: &Connection, username: &str) -> Result<()> {
 //    // Mark all user as 0 by default
 //    conn.execute(
@@ -753,31 +735,13 @@ pub fn update_id_selected_lib(id_selected_lib: &str, username: &str) -> Result<(
 //}
 
 // Insert user in database
-pub fn db_insert_usr(users : &Vec<User>)  -> Result<()> {   
-    let config_home_path = env::var("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            let mut path = dirs::home_dir().expect("Unable to find the user's home directory");
-
-            if cfg!(target_os = "macos") {
-                path.push("Library/Preferences");
-            } else {
-                path.push(".config");
-            }
-
-            path
-        });
-
-    let db_path = config_home_path.join("toutui/db.sqlite3");
-
-    let conn = Connection::open(db_path)?;
+pub fn db_insert_usr(conn: &Connection, users: &Vec<User>) -> Result<()> {
     for user in users {
         conn.execute(
             "INSERT OR REPLACE INTO users (username, server_address, token, is_default_usr, name_selected_lib, id_selected_lib, is_loop_break, is_vlc_launched_first_time, speed_rate, is_vlc_running, is_show_key_bindings) 
             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
             user.username,
-            user.server_address,
             user.token,
             if user.is_default_usr { 1 } else { 0 },
             user.name_selected_lib,
@@ -795,7 +759,6 @@ pub fn db_insert_usr(users : &Vec<User>)  -> Result<()> {
 
 // get others
 pub fn get_others() -> Result<Option<Others>> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -839,7 +802,6 @@ pub fn get_others() -> Result<Option<Others>> {
 }
 // Update login_err (for `others` table)
 pub fn update_login_err(value: &str) -> Result<()> {
-
     let config_home_path = env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
@@ -877,37 +839,16 @@ pub fn update_login_err(value: &str) -> Result<()> {
 }
 
 // Select default user
-pub fn select_default_usr() -> Result<Vec<String>> {
-    let config_home_path = env::var("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            let mut path = dirs::home_dir().expect("Unable to find the user's home directory");
-
-            if cfg!(target_os = "macos") {
-                path.push("Library/Preferences");
-            } else {
-                path.push(".config");
-            }
-
-            path
-        });
-
-    let db_path = config_home_path.join("toutui/db.sqlite3");
-
-    let conn = Connection::open(db_path)?;
-
-    let mut stmt = conn.prepare(
+pub fn select_default_usr(connection: &Connection) -> Result<Vec<String>> {
+    let mut stmt = connection.prepare(
         "SELECT username, server_address, token, is_default_usr, name_selected_lib, id_selected_lib, is_loop_break, is_vlc_launched_first_time, speed_rate, is_vlc_running, is_show_key_bindings
          FROM users WHERE is_default_usr = 1 LIMIT 1"
     )?;
 
-
     let user_iter = stmt.query_map([], |row| {
         Ok(User {
             username: row.get(0)?,
-            server_address: row.get(1)?,
             token: row.get(2)?,
-            is_default_usr: row.get::<_, i32>(3)? != 0,  // convert 0/1 in bool
             name_selected_lib: row.get(4)?,
             id_selected_lib: row.get(5)?,
             is_loop_break: row.get(6)?,
@@ -924,9 +865,7 @@ pub fn select_default_usr() -> Result<Vec<String>> {
         match user {
             Ok(user) => {
                 result.push(user.username);
-                result.push(user.server_address);
                 result.push(user.token);
-                result.push(user.is_default_usr.to_string());
                 result.push(user.name_selected_lib);
                 result.push(user.id_selected_lib);
                 result.push(user.is_loop_break);
@@ -946,49 +885,41 @@ pub fn select_default_usr() -> Result<Vec<String>> {
         //println!("No default user found.");
     }
 
-    Ok(result)  
+    Ok(result)
 }
 
-// Init db and table if not exist
-pub fn init_db() -> Result<()> {
-    let config_home_path = env::var("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            let mut path = dirs::home_dir().expect("Unable to find the user's home directory");
+pub fn open_db(db_file: &Path) -> Result<(), ()> {
+    todo!()
+}
 
-            if cfg!(target_os = "macos") {
-                path.push("Library/Preferences");
-            } else {
-                path.push(".config");
-            }
-
-            path
-        });
-
-    let db_path = config_home_path.join("toutui/db.sqlite3");
-
-    // Open or create db
-    let conn = Connection::open(db_path)?;
-
-    //Create table `users` if there is none 
+pub fn create_db(db_file: &Path) -> Result<(), rusqlite::Error> {
+    let conn = Connection::open(db_file)?;
     conn.execute(
-        "CREATE TABLE IF NOT EXISTS users (
-                username TEXT PRIMARY KEY,
+        "CREATE TABLE IF NOT EXISTS Servers(
+                server_id INT PRIMARY_KEY,
                 server_address TEXT NOT NULL,
+            )",
+        [],
+    )?;
+
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS Users (
+                username TEXT PRIMARY KEY,
                 token TEXT NOT NULL,
-                is_default_usr INTEGER NOT NULL DEFAULT 0,
                 name_selected_lib TEXT NOT NULL,
                 id_selected_lib TEXT NOT NULL,
                 is_loop_break TEXT NOT NULL,
                 is_vlc_launched_first_time TEXT NOT NULL,
                 speed_rate FLOAT NOT NULL,
                 is_vlc_running TEXT NOT NULL,
-                is_show_key_bindings TEXT NOT NULL
+                is_show_key_bindings TEXT NOT NULL,
+                server_id INT,
+                FOREIGN KEY(server_id) REFERENCES Servers(server_id)
             )",
         [],
     )?;
 
-    //Create table `listening_session` if there is none 
+    //Create table `listening_session` if there is none
     conn.execute(
         "CREATE TABLE IF NOT EXISTS listening_session (
             id_session TEXT PRIMARY KEY,
@@ -1006,7 +937,7 @@ pub fn init_db() -> Result<()> {
         [],
     )?;
 
-    //Create table `others` if there is none 
+    //Create table `others` if there is none
     conn.execute(
         "CREATE TABLE IF NOT EXISTS others (
             login_err TEXT NOT NULL DEFAULT ''
@@ -1016,5 +947,3 @@ pub fn init_db() -> Result<()> {
 
     Ok(())
 }
-
-

@@ -1,7 +1,8 @@
+use std::path::Path;
+
+use crate::config::*;
 use color_eyre::Result;
 use ratatui::DefaultTerminal;
-use crate::config::*;
-
 
 pub enum AppViewLogin {
     Auth,
@@ -15,9 +16,8 @@ pub struct AppLogin {
 
 /// Init app
 impl AppLogin {
-    pub async fn new() -> Result<Self> {
-        // init config
-        let config = load_config()?;
+    pub async fn new(config_file: &Path) -> Result<Self> {
+        let config = load_config(config_file)?;
 
         // init view_state
         let view_state = AppViewLogin::Auth;
@@ -28,9 +28,9 @@ impl AppLogin {
         })
     }
 
-
     /// handle events
     pub fn run(mut self, mut terminal: DefaultTerminal) -> Result<()> {
+        terminal.clear();
         while !self.should_exit {
             terminal.draw(|frame| frame.render_widget(&mut self, frame.area()))?;
         }

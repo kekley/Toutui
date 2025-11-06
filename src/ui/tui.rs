@@ -972,13 +972,11 @@ Uninstall:
         }
     }
 
-    fn alternate_colors(i: usize) -> Color {
+    fn alternate_colors(config: ConfigFile, i: usize) -> Color {
         let mut color_bg_list = Vec::new();
         let mut color_alt_bg_list = Vec::new();
-        if let Ok(cfg) = load_config() {
-            color_bg_list = cfg.colors.list_background_color;
-            color_alt_bg_list = cfg.colors.list_background_color_alt_row;
-        }
+        color_bg_list = config.colors.list_background_color;
+        color_alt_bg_list = config.colors.list_background_color_alt_row;
         if i.is_multiple_of(2) {
             Color::Rgb(color_bg_list[0], color_bg_list[1], color_bg_list[2])
         } else {

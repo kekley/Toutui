@@ -12,7 +12,7 @@ use crate::api::utils::collect_personalized_view::*;
 use crate::api::utils::collect_personalized_view_pod::*;
 use crate::config::*;
 use crate::db::crud::*;
-use crate::db::database_struct::Database;
+use crate::db::database_struct::DatabaseSnapshot;
 use crate::logic::handle_input::handle_l_book::*;
 use crate::logic::handle_input::handle_l_pod::*;
 use crate::logic::handle_input::handle_l_pod_home::*;
@@ -30,6 +30,7 @@ use ratatui::{
     widgets::ListState,
 };
 use std::io::stdout;
+use std::path::Path;
 
 pub enum AppView {
     Home,
@@ -45,7 +46,7 @@ pub enum AppView {
 
 pub struct App {
     pub view_state: AppView,
-    pub database: Database,
+    pub database_snapshot: DatabaseSnapshot,
     pub id_selected_lib: String,
     pub token: Option<String>,
     pub should_exit: bool,
@@ -155,19 +156,24 @@ pub struct App {
 
 /// Init app
 impl App {
-    pub async fn new() -> Result<Self> {
+    pub async fn new(
+        config_file: &Path,
+        server_id: i32,
+        user_id: u32,
+        db_file: &Path,
+    ) -> Result<Self> {
         // init config
-        let config = load_config()?;
+        let config = load_config(config_file)?;
 
-        // init database from Database struct
-        let database = Database::new().await?;
+        //Get the current state of the DB
+        let database = DatabaseSnapshot::new(db_file)?;
 
         // init changelog
         let changelog = changelog();
 
         // retrieve crypted token from database
         let mut token: String = String::new();
-        if let Some(var_token) = database.default_usr.get(2) {
+        if let Some(var_token) = database.default_user.get(2) {
             token = var_token.clone();
         }
         match decrypt_token(token.as_str()) {
@@ -182,26 +188,26 @@ impl App {
 
         // init server_address
         let mut _server_address: String = String::new();
-        if let Some(var_server_address) = database.default_usr.get(1) {
+        if let Some(var_server_address) = database.default_user.get(1) {
             _server_address = var_server_address.clone();
         }
 
         // init id_selected_lib
         let mut id_selected_lib: String = String::new();
-        if let Some(var_id_selected_lib) = database.default_usr.get(5) {
+        if let Some(var_id_selected_lib) = database.default_user.get(5) {
             id_selected_lib = var_id_selected_lib.clone();
         }
 
         // init current username
         let mut username: String = String::new();
-        if let Some(var_username) = database.default_usr.first() {
+        if let Some(var_username) = database.default_user.first() {
             username = var_username.clone();
         }
 
         // init server address (without prefix)
         let mut server_address: String = String::new();
         let mut server_address_pretty: String = String::new();
-        if let Some(var_server_address) = database.default_usr.get(1) {
+        if let Some(var_server_address) = database.default_user.get(1) {
             server_address = var_server_address.clone();
 
             // Remove "http://" or "https://"
@@ -432,10 +438,10 @@ impl App {
         // init for `SettingsAccount`
         let mut all_usernames: Vec<String> = Vec::new();
         let mut all_server_addresses: Vec<String> = Vec::new();
-        if let Some(var_username) = database.default_usr.first() {
+        if let Some(var_username) = database.default_user.first() {
             all_usernames.push(var_username.clone());
         }
-        if let Some(var_server_address) = database.default_usr.get(1) {
+        if let Some(var_server_address) = database.default_user.get(1) {
             all_server_addresses.push(var_server_address.clone());
         }
 
@@ -462,7 +468,7 @@ impl App {
         // Init for check_update
         let update_msg = match check_update().await {
             Some(msg) => msg,
-            None => "".to_string(),
+            None => String::new(),
         };
 
         // Init ListeState for `Home` list (continue listening)
@@ -502,7 +508,7 @@ impl App {
         list_state_settings_update_uninstall.select(Some(0));
 
         Ok(Self {
-            database,
+            database_snapshot: database,
             id_selected_lib,
             token: Some(token),
             should_exit: false,
